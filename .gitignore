@@ -1,0 +1,38 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node / React Native (reserved for later batches)
+node_modules/
+npm-debug.log*
+yarn-error.log*
+voting-app/android/app/build/
+voting-app/android/.gradle/
+voting-app/ios/Pods/
+voting-app/ios/build/
