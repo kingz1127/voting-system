@@ -4,8 +4,8 @@ spring:
 
   datasource:
     url: ${IDENTITY_DB_URL:jdbc:postgresql://localhost:5432/identity}
-    username: ${IDENTITY_DB_USER:identity}
-    password: ${IDENTITY_DB_PASSWORD:identity}
+    username: ${IDENTITY_DB_USER:postgres}
+    password: ${IDENTITY_DB_PASSWORD:adedeji1127}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10

@@ -1,0 +1,43 @@
+# Local development infrastructure for the Nigerian Political Voting System.
+#
+# This file starts ONLY the databases and brokers needed by backend services.
+# Each backend service runs on the host (via Maven or IntelliJ), not inside
+# Docker, during local development.
+#
+# Usage:
+#   cd infrastructure
+#   docker compose up -d
+#   docker compose ps
+#   docker compose down              # stop but keep data
+#   docker compose down -v           # stop and delete data
+
+name: nigerian-voting-system
+
+services:
+  postgres:
+    image: postgres:16.3-alpine
+    container_name: voting-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: voting
+      POSTGRES_PASSWORD: voting
+      # No default database created; each service's Flyway migration creates
+      # its own schema after we provision the database below.
+      POSTGRES_DB: postgres
+    volumes:
+      # SQL script run once on first container creation.
+      # Creates the per-service databases.
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+      - voting-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voting -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  voting-postgres-data:
+    name: voting-postgres-data
