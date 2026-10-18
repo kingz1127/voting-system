@@ -8,7 +8,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -27,16 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * full Spring context, runs Flyway, and exercises POST /identity/register
  * via HTTP.
  *
- * This test catches:
- *   - Flyway migration errors
- *   - JPA entity / schema mismatches
- *   - application.yml misconfiguration
- *   - Serialization / deserialization problems
- *   - Controller wiring problems
- *
- * It requires Docker to be running. If Docker is not available, the test
- * fails loudly. We deliberately do not skip integration tests that verify
- * critical paths.
+ * Requires Docker (Docker Desktop must be running).
  */
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -75,7 +69,7 @@ class IdentityRegistrationIntegrationTest {
         );
 
         ResponseEntity<IdentityRegistrationResponse> response = restTemplate.postForEntity(
-                "http://localhost:" + port + "/identity/register",
+                url(),
                 request,
                 IdentityRegistrationResponse.class
         );
@@ -101,7 +95,7 @@ class IdentityRegistrationIntegrationTest {
         );
 
         ResponseEntity<String> response = restTemplate.postForEntity(
-                "http://localhost:" + port + "/identity/register",
+                url(),
                 request,
                 String.class
         );
@@ -112,14 +106,30 @@ class IdentityRegistrationIntegrationTest {
                 "expected age-related error, body was: " + response.getBody());
     }
 
+    /**
+     * Sends an empty JSON object with the correct Content-Type. The endpoint
+     * requires all fields, so this must return 400 with field-level errors.
+     *
+     * Note: we build the request explicitly rather than letting TestRestTemplate
+     * infer Content-Type from the payload type. If the payload is a String,
+     * TestRestTemplate sends text/plain, which fails before validation.
+     */
     @Test
     void rejectsInvalidRequestBody() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<String> entity = new HttpEntity<>("{}", headers);
+
         ResponseEntity<String> response = restTemplate.postForEntity(
-                "http://localhost:" + port + "/identity/register",
-                "{}",
+                url(),
+                entity,
                 String.class
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    private String url() {
+        return "http://localhost:" + port + "/identity/register";
     }
 }

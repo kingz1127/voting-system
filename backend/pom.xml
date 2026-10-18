@@ -27,16 +27,17 @@
 
         <!-- Central versions. Change here, not in modules. -->
         <springdoc.version>2.6.0</springdoc.version>
-        <testcontainers.version>1.20.2</testcontainers.version>
+        <testcontainers.version>1.21.4</testcontainers.version>
         <mapstruct.version>1.6.2</mapstruct.version>
         <flyway.version>10.17.3</flyway.version>
         <jjwt.version>0.12.6</jjwt.version>
-        <bucket4j.version>8.10.1</bucket4j.version>
+        <bucket4j.version>8.14.0</bucket4j.version>
     </properties>
 
     <modules>
         <module>votingapp-common</module>
         <module>identity-service</module>
+        <module>auth-service</module>
     </modules>
 
     <dependencyManagement>

@@ -6,9 +6,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -21,6 +25,9 @@ import java.util.Map;
  *   - Never leak stack traces, SQL, or internal hostnames.
  *   - Never echo raw user input in the `detail` field.
  *   - Log unexpected exceptions with a correlation ID for support to trace.
+ *   - Client errors (4xx) must not be mapped to 500. Every common Spring MVC
+ *     exception that represents a client error has its own handler so it does
+ *     not fall through to the catch-all.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -61,9 +68,48 @@ public class GlobalExceptionHandler {
                 errors);
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex,
+                                                                    HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST,
+                "Malformed request body",
+                "The request body could not be parsed as JSON matching the expected schema",
+                req,
+                Map.of());
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex,
+                                                                       HttpServletRequest req) {
+        return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Unsupported media type",
+                "The request Content-Type is not accepted by this endpoint. Use application/json.",
+                req,
+                Map.of());
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex,
+                                                                     HttpServletRequest req) {
+        return build(HttpStatus.METHOD_NOT_ALLOWED,
+                "Method not allowed",
+                "This HTTP method is not supported by the requested endpoint",
+                req,
+                Map.of());
+    }
+
+    @ExceptionHandler(NoHandlerFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleNoHandlerFound(NoHandlerFoundException ex,
+                                                                 HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND,
+                "Not found",
+                "No endpoint matches the requested path",
+                req,
+                Map.of());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleGeneric(Exception ex, HttpServletRequest req) {
-        // Log with correlation ID but return a generic body.
         String correlationId = req.getHeader("X-Correlation-Id");
         log.error("Unhandled exception correlationId={} path={}", correlationId, req.getRequestURI(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR,
