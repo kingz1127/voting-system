@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @Testcontainers
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-class AdminAssignmentRepositoryIT {
+class AdminAssignmentRepositoryTest {
 
     @Container
     static final PostgreSQLContainer<?> postgres =
