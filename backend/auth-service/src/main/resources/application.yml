@@ -65,6 +65,13 @@ springdoc:
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
 
+app:
+  jwt:
+    secret: ${JWT_SIGNING_KEY:}
+    issuer: votingapp-auth
+    access-token-ttl: PT15M
+    refresh-token-ttl: P7D
+
 logging:
   level:
     root: INFO
