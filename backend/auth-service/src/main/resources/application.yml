@@ -74,6 +74,9 @@ app:
   otp:
     ttl: PT5M
     dev-log-otp: ${AUTH_DEV_LOG_OTP:false}
+  recovery:
+    ttl: P1D
+    cooling-off: PT24H
 
 logging:
   level:
