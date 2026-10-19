@@ -39,10 +39,10 @@ public class AdminAssignmentServiceImpl implements AdminAssignmentService {
     public AdminAssignment assignAdmin(String adminLoginId,
                                        AdminScopeType scopeType,
                                        String scopeValue,
-                                       String assignerLoginId,
+                                       UUID assignerId,
                                        String notes) {
         requireNonBlank(adminLoginId, "adminLoginId");
-        requireNonBlank(assignerLoginId, "assignerLoginId");
+        requireNonNull(assignerId, "assignerId");
         if (scopeType == null) {
             throw new IllegalArgumentException("scopeType is required");
         }
@@ -50,7 +50,7 @@ public class AdminAssignmentServiceImpl implements AdminAssignmentService {
 
         UserAccount admin = users.findByLoginId(adminLoginId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown admin"));
-        UserAccount assigner = users.findByLoginId(assignerLoginId)
+        UserAccount assigner = users.findById(assignerId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown assigner"));
 
         if (admin.getRole() != UserRole.ADMIN) {
@@ -75,8 +75,8 @@ public class AdminAssignmentServiceImpl implements AdminAssignmentService {
                 admin, scopeType, scopeValue, assigner, notes, now);
         AdminAssignment saved = assignments.saveAndFlush(assignment);
 
-        log.info("Admin assignment created: id={} adminLoginId={} scopeType={} scopeValue={} by={}",
-                saved.getId(), adminLoginId, scopeType, scopeValue, assignerLoginId);
+        log.info("Admin assignment created: id={} adminLoginId={} scopeType={} scopeValue={} byUserId={}",
+                saved.getId(), adminLoginId, scopeType, scopeValue, assignerId);
         return saved;
     }
 
@@ -88,8 +88,9 @@ public class AdminAssignmentServiceImpl implements AdminAssignmentService {
 
     @Override
     @Transactional
-    public AdminAssignment revokeAssignment(UUID assignmentId, String revokerLoginId) {
-        requireNonBlank(revokerLoginId, "revokerLoginId");
+    public AdminAssignment revokeAssignment(UUID assignmentId, UUID revokerId) {
+        requireNonNull(assignmentId, "assignmentId");
+        requireNonNull(revokerId, "revokerId");
 
         AdminAssignment assignment = assignments.findById(assignmentId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown assignment"));
@@ -97,7 +98,7 @@ public class AdminAssignmentServiceImpl implements AdminAssignmentService {
             throw new IllegalStateException("Assignment already revoked");
         }
 
-        UserAccount revoker = users.findByLoginId(revokerLoginId)
+        UserAccount revoker = users.findById(revokerId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown revoker"));
 
         boolean isOriginalAssigner =
@@ -113,7 +114,7 @@ public class AdminAssignmentServiceImpl implements AdminAssignmentService {
         assignment.revoke(now);
         AdminAssignment saved = assignments.saveAndFlush(assignment);
 
-        log.info("Admin assignment revoked: id={} by={}", saved.getId(), revokerLoginId);
+        log.info("Admin assignment revoked: id={} byUserId={}", saved.getId(), revokerId);
         return saved;
     }
 
@@ -128,8 +129,14 @@ public class AdminAssignmentServiceImpl implements AdminAssignmentService {
                         adminId, scopeType, scopeValue);
     }
 
-    private static void requireNonBlank(String value, String name) {
-        if (value == null || value.isBlank()) {
+    private static void requireNonNull(Object v, String name) {
+        if (v == null) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+    }
+
+    private static void requireNonBlank(String v, String name) {
+        if (v == null || v.isBlank()) {
             throw new IllegalArgumentException(name + " is required");
         }
     }

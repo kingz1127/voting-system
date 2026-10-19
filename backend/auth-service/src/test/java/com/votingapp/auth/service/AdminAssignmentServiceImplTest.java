@@ -45,16 +45,17 @@ class AdminAssignmentServiceImplTest {
     @Test
     void assignAdminRejectsBlankAdminLogin() {
         assertThrows(IllegalArgumentException.class, () -> service.assignAdmin(
-                "", AdminScopeType.OFFICE, "office-1", "super", null));
+                "", AdminScopeType.OFFICE, "office-1", UUID.randomUUID(), null));
     }
 
     @Test
     void assignAdminRejectsUnknownAdmin() {
+        UserAccount superAdmin = superAdmin();
         when(users.findByLoginId("admin1")).thenReturn(Optional.empty());
-        when(users.findByLoginId("super1")).thenReturn(Optional.of(superAdmin()));
+        when(users.findById(superAdmin.getId())).thenReturn(Optional.of(superAdmin));
 
         assertThrows(IllegalArgumentException.class, () -> service.assignAdmin(
-                "admin1", AdminScopeType.OFFICE, "office-1", "super1", null));
+                "admin1", AdminScopeType.OFFICE, "office-1", superAdmin.getId(), null));
     }
 
     @Test
@@ -62,19 +63,21 @@ class AdminAssignmentServiceImplTest {
         UserAccount admin = admin("admin1");
         UserAccount notSuper = admin("notSuper");
         when(users.findByLoginId("admin1")).thenReturn(Optional.of(admin));
-        when(users.findByLoginId("notSuper")).thenReturn(Optional.of(notSuper));
+        when(users.findById(notSuper.getId())).thenReturn(Optional.of(notSuper));
 
         assertThrows(IllegalStateException.class, () -> service.assignAdmin(
-                "admin1", AdminScopeType.OFFICE, "office-1", "notSuper", null));
+                "admin1", AdminScopeType.OFFICE, "office-1", notSuper.getId(), null));
     }
 
     @Test
     void assignAdminRejectsSelfAssignment() {
         UserAccount superAdmin = superAdmin();
-        when(users.findByLoginId("super1")).thenReturn(Optional.of(superAdmin));
+        when(users.findByLoginId(superAdmin.getLoginId())).thenReturn(Optional.of(superAdmin));
+        when(users.findById(superAdmin.getId())).thenReturn(Optional.of(superAdmin));
 
         assertThrows(IllegalArgumentException.class, () -> service.assignAdmin(
-                "super1", AdminScopeType.OFFICE, "office-1", "super1", null));
+                superAdmin.getLoginId(), AdminScopeType.OFFICE, "office-1",
+                superAdmin.getId(), null));
     }
 
     @Test
@@ -82,10 +85,10 @@ class AdminAssignmentServiceImplTest {
         UserAccount voter = voter("voter1");
         UserAccount superAdmin = superAdmin();
         when(users.findByLoginId("voter1")).thenReturn(Optional.of(voter));
-        when(users.findByLoginId("super1")).thenReturn(Optional.of(superAdmin));
+        when(users.findById(superAdmin.getId())).thenReturn(Optional.of(superAdmin));
 
         assertThrows(IllegalArgumentException.class, () -> service.assignAdmin(
-                "voter1", AdminScopeType.OFFICE, "office-1", "super1", null));
+                "voter1", AdminScopeType.OFFICE, "office-1", superAdmin.getId(), null));
     }
 
     @Test
@@ -93,12 +96,12 @@ class AdminAssignmentServiceImplTest {
         UserAccount admin = admin("admin1");
         UserAccount superAdmin = superAdmin();
         when(users.findByLoginId("admin1")).thenReturn(Optional.of(admin));
-        when(users.findByLoginId("super1")).thenReturn(Optional.of(superAdmin));
+        when(users.findById(superAdmin.getId())).thenReturn(Optional.of(superAdmin));
         when(assignments.existsByAdmin_IdAndScopeTypeAndScopeValueAndRevokedAtIsNull(
                 any(), any(), anyString())).thenReturn(true);
 
         assertThrows(IllegalStateException.class, () -> service.assignAdmin(
-                "admin1", AdminScopeType.OFFICE, "office-1", "super1", null));
+                "admin1", AdminScopeType.OFFICE, "office-1", superAdmin.getId(), null));
     }
 
     @Test
@@ -106,14 +109,14 @@ class AdminAssignmentServiceImplTest {
         UserAccount admin = admin("admin1");
         UserAccount superAdmin = superAdmin();
         when(users.findByLoginId("admin1")).thenReturn(Optional.of(admin));
-        when(users.findByLoginId("super1")).thenReturn(Optional.of(superAdmin));
+        when(users.findById(superAdmin.getId())).thenReturn(Optional.of(superAdmin));
         when(assignments.existsByAdmin_IdAndScopeTypeAndScopeValueAndRevokedAtIsNull(
                 any(), any(), anyString())).thenReturn(false);
         when(assignments.saveAndFlush(any(AdminAssignment.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         AdminAssignment result = service.assignAdmin(
-                "admin1", AdminScopeType.OFFICE, "office-1", "super1", "note");
+                "admin1", AdminScopeType.OFFICE, "office-1", superAdmin.getId(), "note");
 
         assertNotNull(result);
         assertEquals(AdminScopeType.OFFICE, result.getScopeType());
@@ -132,10 +135,10 @@ class AdminAssignmentServiceImplTest {
         setIdOnAssignment(assignment, id);
 
         when(assignments.findById(id)).thenReturn(Optional.of(assignment));
-        when(users.findByLoginId("other")).thenReturn(Optional.of(other));
+        when(users.findById(other.getId())).thenReturn(Optional.of(other));
 
         assertThrows(IllegalStateException.class,
-                () -> service.revokeAssignment(id, "other"));
+                () -> service.revokeAssignment(id, other.getId()));
     }
 
     @Test
@@ -148,11 +151,11 @@ class AdminAssignmentServiceImplTest {
         setIdOnAssignment(assignment, id);
 
         when(assignments.findById(id)).thenReturn(Optional.of(assignment));
-        when(users.findByLoginId("super1")).thenReturn(Optional.of(assigner));
+        when(users.findById(assigner.getId())).thenReturn(Optional.of(assigner));
         when(assignments.saveAndFlush(any(AdminAssignment.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        AdminAssignment result = service.revokeAssignment(id, "super1");
+        AdminAssignment result = service.revokeAssignment(id, assigner.getId());
         assertFalse(result.isActive());
     }
 
@@ -169,7 +172,7 @@ class AdminAssignmentServiceImplTest {
         when(assignments.findById(id)).thenReturn(Optional.of(assignment));
 
         assertThrows(IllegalStateException.class,
-                () -> service.revokeAssignment(id, "super1"));
+                () -> service.revokeAssignment(id, assigner.getId()));
     }
 
     @Test
@@ -203,22 +206,22 @@ class AdminAssignmentServiceImplTest {
         return makeAccount(loginId, UserRole.VOTER);
     }
 
-    /**
-     * Creates a UserAccount and assigns it a UUID via reflection. In production,
-     * JPA assigns the UUID on persist; here we never persist, so we set it.
-     */
     private static UserAccount makeAccount(String loginId, UserRole role) {
         UserAccount acc = new UserAccount(
                 loginId, "hash", role,
                 UserAccount.AccountStatus.ACTIVE, null, Instant.now(CLOCK));
+        setId(acc, UUID.randomUUID());
+        return acc;
+    }
+
+    private static void setId(UserAccount u, UUID id) {
         try {
             Field f = UserAccount.class.getDeclaredField("id");
             f.setAccessible(true);
-            f.set(acc, UUID.randomUUID());
+            f.set(u, id);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("test reflection failed", e);
         }
-        return acc;
     }
 
     private static void setIdOnAssignment(AdminAssignment a, UUID id) {
