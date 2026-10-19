@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import com.votingapp.auth.service.AuthService;
+import java.time.Instant;
 
 import java.time.Instant;
 import java.util.Map;
@@ -83,6 +85,47 @@ public class AuthExceptionHandler {
                         req.getHeader("X-Correlation-Id"),
                         Map.of("retryAfterSeconds", Long.toString(remainingSeconds))
                 ));
+    }
+
+    @ExceptionHandler(AuthService.AuthFailedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthFailed(AuthService.AuthFailedException ex,
+                                                             HttpServletRequest req) {
+        return build(HttpStatus.UNAUTHORIZED, "Authentication failed",
+                "Invalid credentials", req, Map.of());
+    }
+
+    @ExceptionHandler(AuthService.AccountNotActiveException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccountNotActive(AuthService.AccountNotActiveException ex,
+                                                                   HttpServletRequest req) {
+        return build(HttpStatus.FORBIDDEN, "Account not active",
+                "This account is not currently active", req, Map.of());
+    }
+
+    @ExceptionHandler(AuthService.AccountLockedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccountLocked(AuthService.AccountLockedException ex,
+                                                                HttpServletRequest req) {
+        long retryAfterSeconds = Math.max(0,
+                java.time.Duration.between(Instant.now(), ex.getLockedUntil()).toSeconds());
+        return ResponseEntity.status(HttpStatus.LOCKED)
+                .header("Retry-After", Long.toString(retryAfterSeconds))
+                .body(new ApiErrorResponse(
+                        "about:blank",
+                        "Account locked",
+                        423,
+                        "This account is temporarily locked. Try again later.",
+                        req.getRequestURI(),
+                        Instant.now(),
+                        req.getHeader("X-Correlation-Id"),
+                        Map.of("retryAfterSeconds", Long.toString(retryAfterSeconds))
+                ));
+    }
+
+    @ExceptionHandler(AuthService.InvalidRefreshTokenException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidRefresh(AuthService.InvalidRefreshTokenException ex,
+                                                                 HttpServletRequest req) {
+        return build(HttpStatus.UNAUTHORIZED, "Invalid refresh token",
+                "The refresh token is invalid or the session has ended. Log in again.",
+                req, Map.of());
     }
 
     @ExceptionHandler(RateLimitService.RateLimitExceededException.class)
