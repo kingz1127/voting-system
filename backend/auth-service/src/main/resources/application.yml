@@ -71,6 +71,9 @@ app:
     issuer: votingapp-auth
     access-token-ttl: PT15M
     refresh-token-ttl: P7D
+  otp:
+    ttl: PT5M
+    dev-log-otp: ${AUTH_DEV_LOG_OTP:false}
 
 logging:
   level:

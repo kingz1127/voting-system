@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.context.annotation.Bean;
 
+import java.security.SecureRandom;
 import java.time.Clock;
 
 @SpringBootApplication
@@ -18,5 +19,14 @@ public class AuthServiceApplication {
     @Bean
     public Clock clock() {
         return Clock.systemUTC();
+    }
+
+    /**
+     * Shared cryptographically strong RNG. Used by OTP generation and any
+     * future token/number generation that must not use java.util.Random.
+     */
+    @Bean
+    public SecureRandom secureRandom() {
+        return new SecureRandom();
     }
 }
