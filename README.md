@@ -24,9 +24,10 @@ unions, cooperatives, clubs), and educational demonstrations.
     ├── backend/                       Spring Boot microservices (Java 17)
     │   ├── pom.xml                    Parent POM (aggregator)
     │   ├── votingapp-common/          Shared enums, DTOs, events, constants
-    │   └── identity-service/          App Identity Number issuance
+    │   ├── identity-service/          App Identity Number issuance
+    │   └── auth-service/              Login, JWT, OTP, sessions, recovery
     ├── infrastructure/                Local Docker infrastructure
-    │   ├── docker-compose.yml         Postgres (services added per batch)
+    │   ├── docker-compose.yml         Postgres and Redis
     │   └── postgres-init/             One-time DB provisioning SQL
     ├── docs/                          Design, security, operational docs
     ├── .env.example                   Environment variable template
@@ -34,8 +35,8 @@ unions, cooperatives, clubs), and educational demonstrations.
     └── README.md
 
 The React Native client (`voting-app/`) is added in a later phase.
-The API Gateway, Auth, Election, Candidate, Voter, Ballot, Tally, Live
-Results, Notification, and Audit services are added in later batches.
+The API Gateway, Election, Candidate, Voter, Ballot, Tally, Live Results,
+Notification, and Audit services are added in later batches.
 
 ## Backend module status
 
@@ -43,7 +44,7 @@ Results, Notification, and Audit services are added in later batches.
 |---|---|---|---|
 | `votingapp-common` | Shared enums, DTOs, events, constants | Complete (Batch 1) | 16 |
 | `identity-service` | App Identity Number issuance | Complete (Batch 2.5) | 18 |
-| `auth-service` | Login, JWT, OTP, session, recovery | Not started | — |
+| `auth-service` | Login, JWT, OTP, session, recovery | Services complete (Batch 3.3); controllers/endpoints in Batch 3.4 | 66 |
 | `election-service` | Election cycles and offices | Not started | — |
 | `candidate-service` | Candidate registration and approval | Not started | — |
 | `voter-service` | Voter profiles and verification | Not started | — |
@@ -54,17 +55,20 @@ Results, Notification, and Audit services are added in later batches.
 | `audit-service` | Append-only audit log | Not started | — |
 | `api-gateway` | Single entry point and routing | Not started | — |
 
-Test counts in `identity-service`: 15 unit tests + 3 Testcontainers
-integration tests = 18.
+Test count breakdowns:
+
+- `identity-service`: 15 unit + 3 Testcontainers = 18.
+- `auth-service`: 66 (unit + Testcontainers; no HTTP-layer tests yet —
+  those arrive in Batch 3.4 with the controllers).
 
 ## Prerequisites
 
 - **JDK 17** — required by the parent POM's `<release>` element. Verify with
   `java -version`.
 - **Maven 3.9+** — verify with `mvn -version`.
-- **Docker Desktop** — required from Batch 2.5 onward for local
-  PostgreSQL, and for the Testcontainers integration tests. Docker Desktop
-  must be running before you start the service or run `mvn test`.
+- **Docker Desktop** — required for local PostgreSQL, Redis, and for the
+  Testcontainers integration tests. Docker Desktop must be running before
+  you start any service or run `mvn test`.
 
 ### Windows note
 
@@ -77,6 +81,14 @@ you will see confusing errors. Verify both:
 The version reported by `mvn -version` (not by `java -version`) is the one
 Maven compiles with. Both should be 17.x for this project.
 
+### Testcontainers and Docker Desktop
+
+Testcontainers 1.21.4 or newer is required for compatibility with Docker
+Desktop 25+. The parent POM pins `testcontainers.version` accordingly. If
+Testcontainers reports "Could not find a valid Docker environment" or
+sends a `400 Bad Request` to the Docker API, first confirm Docker Desktop
+is running, then confirm the Testcontainers version in `backend/pom.xml`.
+
 ## Building and testing
 
 From `backend/`:
@@ -84,51 +96,60 @@ From `backend/`:
     mvn -q -DskipTests clean install
     mvn test
 
-Expected at the end of Batch 2.5 (with Docker running):
+Expected at the end of Batch 3.3 (with Docker running):
 
     votingapp-common    Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
     identity-service    Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
-    Total               34 tests, all passing
+    auth-service        Tests run: 66, Failures: 0, Errors: 0, Skipped: 0
+    Total               100 tests, all passing
 
-The 3 Testcontainers-based tests in `identity-service` will fail if Docker
-is not running. That is intentional — they verify the Flyway migration,
-JPA mapping, and HTTP wiring against a real PostgreSQL, and silently
-skipping them would remove the only automated check of those paths.
+Tests marked with Testcontainers will fail if Docker is not running. That
+is intentional — they verify Flyway migrations, JPA mappings, and Redis
+operations against real services, and silently skipping them removes the
+only automated check of those paths.
 
 ## Local infrastructure
 
-PostgreSQL runs in a single Docker container defined in
-`infrastructure/docker-compose.yml`. Redis and Kafka are added in later
-batches as the services that need them are built.
+PostgreSQL and Redis run in Docker containers defined in
+`infrastructure/docker-compose.yml`. Kafka and other infrastructure are
+added in later batches as the services that need them are built.
 
-### Start PostgreSQL
+### Start infrastructure
 
     cd infrastructure
     docker compose up -d
     docker compose ps
 
-Expected output from `docker compose ps`: a container named
-`voting-postgres` in status `Up ... (healthy)`.
+Expected output from `docker compose ps`:
 
-The first time the container is created, `postgres-init/01-create-databases.sql`
-runs and provisions the per-service databases (`identity`, `auth`). If you
-need to reset the databases, delete the volume and start over:
+    NAME              IMAGE                   STATUS
+    voting-postgres   postgres:16.3-alpine    Up ... (healthy)
+    voting-redis      redis:7.2-alpine        Up ... (healthy)
+
+The first time the Postgres container is created,
+`postgres-init/01-create-databases.sql` runs and provisions per-service
+databases (`identity`, `auth`). To reset everything:
 
     docker compose down -v
     docker compose up -d
 
-`down -v` deletes the data volume and re-runs the init script.
+`down -v` deletes the data volumes and re-runs the init script.
 
-### Stop PostgreSQL
+### Stop infrastructure
 
-    docker compose down         # keeps the data
-    docker compose down -v      # deletes the data
+    docker compose down         # keeps data
+    docker compose down -v      # deletes data
 
-### Connect to the database
+### Connect to a database
 
     docker exec -it voting-postgres psql -U voting -d identity
+    docker exec -it voting-postgres psql -U voting -d auth
 
-The container creates a single PostgreSQL superuser named `voting` with
+### Connect to Redis
+
+    docker exec -it voting-redis redis-cli
+
+The Postgres container creates a single superuser named `voting` with
 password `voting`. That user owns all service databases. Batch 10 will
 replace this with per-service users and least-privilege grants for
 production deployments; for local development, a single user is fine.
@@ -142,49 +163,30 @@ migrate. Investigate before deploying beyond local development.
 
 ## Running `identity-service` locally
 
-Prerequisites: PostgreSQL is running (`docker compose up -d` from
-`infrastructure/`), and Docker Desktop is healthy.
+Prerequisites: PostgreSQL is running, Docker Desktop is healthy.
 
-### Option A — from IntelliJ
+### From IntelliJ
 
 1. Open `backend/identity-service/src/main/java/com/votingapp/identity/IdentityServiceApplication.java`.
-2. Right-click in the class → **Run 'IdentityServiceApplication'**.
-3. Open the run configuration (**Run → Edit Configurations…**), find
-   **Active profiles** (unhide it via **Modify options → Active profiles**),
-   set it to `dev`. Click **Apply → OK**.
+2. Right-click → **Run 'IdentityServiceApplication'**.
+3. In the run configuration, set **Active profiles** to `dev`.
 4. Re-run.
 
-### Option B — from the terminal
+### From the terminal
 
     cd backend
     mvn -pl identity-service spring-boot:run -Dspring-boot.run.profiles=dev
 
-### Startup log
-
-Expected on a healthy run:
-
-    HikariPool-1 - Start completed.
-    Database: jdbc:postgresql://localhost:5432/identity (PostgreSQL ...)
-    Successfully applied 1 migration to schema "public", now at version v1
-    Tomcat started on port 8082 (http)
-    Started IdentityServiceApplication in X.Y seconds
-
-### Verify it works
-
-Health endpoint:
+### Verify
 
     curl http://localhost:8082/actuator/health
     # {"status":"UP"}
-
-OpenAPI JSON (dev profile only):
-
-    curl http://localhost:8082/v3/api-docs
 
 Swagger UI (dev profile only):
 
     http://localhost:8082/swagger-ui/index.html
 
-A sample successful call:
+### Sample call
 
     POST http://localhost:8082/identity/register
     Content-Type: application/json
@@ -201,61 +203,128 @@ A sample successful call:
 
 Response: `201 Created` with an `appIdentityNumber` beginning with `AIN-`.
 
+## Running `auth-service` locally
+
+Prerequisites: PostgreSQL and Redis are running, Docker Desktop is healthy.
+
+### From IntelliJ
+
+1. Open `backend/auth-service/src/main/java/com/votingapp/auth/AuthServiceApplication.java`.
+2. Right-click → **Run 'AuthServiceApplication'**.
+3. Set **Active profiles** to `dev` in the run configuration.
+4. Re-run.
+
+### From the terminal
+
+    cd backend
+    mvn -pl auth-service spring-boot:run -Dspring-boot.run.profiles=dev
+
+### What the dev profile does
+
+- Enables Swagger UI on `http://localhost:8083/swagger-ui/index.html`.
+- Runs `DevDataSeeder`, which creates the Super Admin account
+  `superadmin` / `admin` on first startup. This account exists only because
+  the `dev` profile is active; it is not created in any other profile.
+- Raises log levels to `DEBUG` for `com.votingapp` and `org.hibernate.SQL`.
+
+**Note:** as of Batch 3.3, `auth-service` has no HTTP controllers yet.
+The application starts, opens a database connection, and connects to Redis,
+but exposes only the actuator endpoints. Login, OTP, recovery, and admin
+assignment endpoints arrive in Batch 3.4.
+
+### Verify (Batch 3.3)
+
+    curl http://localhost:8083/actuator/health
+    # {"status":"UP"}
+
+Check the dev Super Admin account exists in the `auth` database:
+
+    docker exec -it voting-postgres psql -U voting -d auth -c "SELECT login_id, role, status FROM user_account;"
+
+Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`, `status=ACTIVE`.
+
 ### Configuration
 
-`identity-service` reads three environment variables with sensible
-defaults (defined in `src/main/resources/application.yml`):
+`auth-service` reads environment variables with sensible defaults
+(defined in `src/main/resources/application.yml`):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `IDENTITY_PORT` | `8082` | HTTP port |
-| `IDENTITY_DB_URL` | `jdbc:postgresql://localhost:5432/identity` | JDBC URL |
-| `IDENTITY_DB_USER` | `voting` | Database user |
-| `IDENTITY_DB_PASSWORD` | `voting` | Database password |
+| `AUTH_PORT` | `8083` | HTTP port |
+| `AUTH_DB_URL` | `jdbc:postgresql://localhost:5432/auth` | JDBC URL |
+| `AUTH_DB_USER` | `voting` | Database user |
+| `AUTH_DB_PASSWORD` | `voting` | Database password |
+| `REDIS_HOST` | `localhost` | Redis host |
+| `REDIS_PORT` | `6379` | Redis port |
+| `JWT_SIGNING_KEY` | *(blank)* | HMAC secret, ≥32 bytes. If blank, an ephemeral random key is generated at startup (development only). |
+| `AUTH_DEV_LOG_OTP` | `false` | If true, OTP plaintext is logged at WARN. Development only. |
 
-`.env.example` at the repo root lists these and the variables reserved
-for later batches. Copy it to `.env` and fill in real values if you want
-to override the defaults. `.gitignore` excludes `.env`.
+### Behavior of key settings
+
+- **`JWT_SIGNING_KEY` blank** → on startup, `JwtService` logs a loud WARN
+  and generates an ephemeral random secret. All tokens become invalid on
+  restart. Acceptable for dev; never for production.
+- **`AUTH_DEV_LOG_OTP=false`** → OTP plaintext is not returned or logged.
+  This is the production-safe default. When testing the OTP flow manually
+  without an email server, set `AUTH_DEV_LOG_OTP=true` for the dev profile.
+- **`app.recovery.cooling-off`** → duration between `confirmBiometric` and
+  `completeRecovery` in the account recovery flow. Default `PT24H`
+  (24 hours). For faster manual testing, override in the `dev` profile.
 
 ## Development conventions
 
 - **Every `.java` file must start with a `package` declaration.** A missing
-  `package` line compiles the class into the default package, where it cannot
-  see any named-package class. This caused a two-hour debugging detour during
-  Batch 2. Never omit it.
-- **Enums** live in `votingapp-common`. Never redeclare an enum in a service
-  module. A later architecture test will enforce this.
-- **Entities** never cross module boundaries. Services share DTOs and events,
-  not JPA entities.
+  `package` line compiles the class into the default package, where it
+  cannot see any named-package class. This caused a two-hour debugging
+  detour during Batch 2. Never omit it.
+- **Enums** live in `votingapp-common`. Never redeclare an enum in a
+  service module. A later architecture test will enforce this.
+- **Entities** never cross module boundaries. Services share DTOs and
+  events, not JPA entities.
 - **DTO suffixes** — request DTOs end in `Request`, response DTOs end in
   `Response`. Entities carry no suffix.
-- **REST paths** — plural nouns, kebab-case for multi-word segments
-  (e.g. `/voters/pending-review`).
-- **Kafka topics** — lowercase, dot-separated, `<domain>.<event>`
-  (e.g. `vote.cast`). Constant names in `KafkaTopics`.
+- **REST paths** — plural nouns, kebab-case for multi-word segments.
+- **Kafka topics** — lowercase, dot-separated, `<domain>.<event>`. Constant
+  names in `KafkaTopics`.
 - **Service interfaces** live in `service/`. Implementations live in
   `service/impl/` with an `Impl` suffix.
 - **Flyway** owns the schema. Hibernate runs with `ddl-auto: validate`.
-  Never rely on Hibernate to create or alter production tables.
-- **Swagger** is enabled only in the `dev` profile. Production builds leave
-  `springdoc.api-docs.enabled=false`.
+- **Swagger** is enabled only in the `dev` profile.
 - **Secrets** — never commit real secrets. Use environment variables
-  locally and Kubernetes Secrets in deployment. `.env.example` lists
-  required variables with placeholder values; `.env` is git-ignored.
+  locally and Kubernetes Secrets in deployment.
 - **The parent POM's compiler plugin must not declare
-  `<annotationProcessorPaths>`.** Doing so disables automatic annotation
-  processor discovery and can break the test compiler classpath. When
-  MapStruct is actually needed, the module that uses it adds
-  `mapstruct-processor` with `<scope>provided</scope>`.
-- **Integration tests use Testcontainers**, not a shared database. Each
-  test class that needs a database starts its own container and cleans up
-  after itself. This makes tests independent and safe to run in parallel.
+  `<annotationProcessorPaths>`.** This disables automatic annotation
+  processor discovery and can break the test compiler classpath.
+- **Testcontainers for integration tests.** Each test class that needs a
+  database or Redis starts its own container. Tests are independent and
+  safe to run in parallel.
+- **Every service that injects `SecureRandom` or `Clock` must declare the
+  corresponding `@Bean` in its `@SpringBootApplication` class.** Spring
+  does not auto-provide these.
+- **When a service uses `@ConfigurationProperties`, the application class
+  must have `@ConfigurationPropertiesScan`.** Without it, Spring will not
+  register the property class as a bean.
 
 ## Security posture
 
-- Access tokens are short-lived; refresh tokens rotate.
+- Access tokens are short-lived (default 15 minutes); refresh tokens rotate
+  on every use; the previous refresh token is invalidated.
+- JWT signing uses HS256. When the API Gateway arrives (Batch 9), we
+  migrate to RS256 with key rotation. The migration invalidates all
+  outstanding tokens, forcing re-login.
+- Refresh tokens are stored **hashed** in Redis (SHA-256). The plaintext
+  is never stored server-side.
+- OTPs are stored **hashed** in Redis (SHA-256), expire in 5 minutes, and
+  have a 5-attempt limit. Plaintext is never logged unless
+  `AUTH_DEV_LOG_OTP=true` (dev only).
+- Passwords are hashed with BCrypt cost factor 12.
+- One active session per user. New login on another device returns 409
+  with a specific error body; caller can retry with `forceLogout=true` to
+  invalidate the previous session.
 - Biometric authentication is challenge-response, hardware-backed. It is
-  never `{ "biometricSuccess": true }` over the wire.
+  never `{ "biometricSuccess": true }` over the wire. **This is not yet
+  implemented** — the recovery flow's `confirmBiometric` step is a
+  placeholder that trusts the caller, per ADR-011 (deferred).
 - `vote.cast` events carry an opaque `ballotToken`, never a `voterId`. A
   test in `votingapp-common` fails the build if anyone adds an
   identity-linking field to `VoteCastEvent`.
@@ -277,8 +346,8 @@ in Batch 11. Until then, refer to:
 - `docs/requirements-traceability.md` (planned)
 - `docs/architecture-overview.md` (planned)
 - `docs/architecture-decisions.md` (planned — ADRs recording every
-  non-obvious decision, including the age-gate change and the vote
-  unlinkability design)
+  non-obvious decision, including the age-gate change, vote unlinkability,
+  and recovery biometric verification deferral)
 - `docs/security-threat-model.md` (planned)
 - `docs/voting-integrity-limitations.md` (planned — everything this system
   does **not** claim to do)

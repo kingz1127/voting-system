@@ -1,0 +1,111 @@
+package com.votingapp.auth.exception;
+
+import com.votingapp.auth.service.DeviceSessionService;
+import com.votingapp.auth.service.OtpService;
+import com.votingapp.auth.service.RateLimitService;
+import com.votingapp.auth.service.RecoveryService;
+import com.votingapp.common.dto.ApiErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.Instant;
+import java.util.Map;
+
+/**
+ * Handlers for exceptions specific to auth-service. General Spring MVC
+ * exceptions are handled by GlobalExceptionHandler.
+ */
+@RestControllerAdvice
+public class AuthExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthExceptionHandler.class);
+
+    @ExceptionHandler(DeviceSessionService.ActiveSessionExistsException.class)
+    public ResponseEntity<ApiErrorResponse> handleActiveSession(DeviceSessionService.ActiveSessionExistsException ex,
+                                                                HttpServletRequest req) {
+        return build(HttpStatus.CONFLICT, "Active session exists",
+                "Another device is already logged in. Confirm to log out the other device.",
+                req, Map.of("existingSessionId", ex.getExistingSessionId().toString()));
+    }
+
+    @ExceptionHandler(OtpService.OtpExpiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleOtpExpired(OtpService.OtpExpiredException ex,
+                                                             HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "OTP expired", "No active OTP. Request a new one.",
+                req, Map.of());
+    }
+
+    @ExceptionHandler(OtpService.OtpInvalidException.class)
+    public ResponseEntity<ApiErrorResponse> handleOtpInvalid(OtpService.OtpInvalidException ex,
+                                                             HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "OTP incorrect", "The submitted OTP is incorrect.",
+                req, Map.of());
+    }
+
+    @ExceptionHandler(OtpService.OtpAttemptsExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleOtpAttemptsExceeded(OtpService.OtpAttemptsExceededException ex,
+                                                                      HttpServletRequest req) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, "OTP attempts exceeded",
+                "Too many incorrect attempts. Request a new OTP.",
+                req, Map.of());
+    }
+
+    @ExceptionHandler(RecoveryService.RecoveryNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleRecoveryNotFound(RecoveryService.RecoveryNotFoundException ex,
+                                                                   HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND, "Recovery not found",
+                "Recovery session does not exist or has expired.", req, Map.of());
+    }
+
+    @ExceptionHandler(RecoveryService.RecoveryStageException.class)
+    public ResponseEntity<ApiErrorResponse> handleRecoveryStage(RecoveryService.RecoveryStageException ex,
+                                                                HttpServletRequest req) {
+        return build(HttpStatus.CONFLICT, "Invalid recovery stage",
+                "The recovery is not in the expected stage for this operation.", req, Map.of());
+    }
+
+    @ExceptionHandler(RecoveryService.CoolingOffNotElapsedException.class)
+    public ResponseEntity<ApiErrorResponse> handleCoolingOff(RecoveryService.CoolingOffNotElapsedException ex,
+                                                             HttpServletRequest req) {
+        long remainingSeconds = Math.max(0, ex.getRemaining().toSeconds());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header("Retry-After", Long.toString(remainingSeconds))
+                .body(new ApiErrorResponse(
+                        "about:blank", "Cooling-off period active",
+                        409,
+                        "Recovery cannot be completed until the cooling-off period has elapsed.",
+                        req.getRequestURI(), Instant.now(),
+                        req.getHeader("X-Correlation-Id"),
+                        Map.of("retryAfterSeconds", Long.toString(remainingSeconds))
+                ));
+    }
+
+    @ExceptionHandler(RateLimitService.RateLimitExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleRateLimit(RateLimitService.RateLimitExceededException ex,
+                                                            HttpServletRequest req) {
+        long retryAfterSeconds = Math.max(0, ex.getRetryAfter().toSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", Long.toString(retryAfterSeconds))
+                .body(new ApiErrorResponse(
+                        "about:blank", "Rate limit exceeded",
+                        429,
+                        "Too many requests. Try again later.",
+                        req.getRequestURI(), Instant.now(),
+                        req.getHeader("X-Correlation-Id"),
+                        Map.of("retryAfterSeconds", Long.toString(retryAfterSeconds))
+                ));
+    }
+
+    private ResponseEntity<ApiErrorResponse> build(HttpStatus status, String title, String detail,
+                                                   HttpServletRequest req, Map<String, String> errors) {
+        ApiErrorResponse body = new ApiErrorResponse(
+                "about:blank", title, status.value(), detail, req.getRequestURI(),
+                Instant.now(), req.getHeader("X-Correlation-Id"), errors);
+        return ResponseEntity.status(status).body(body);
+    }
+}
