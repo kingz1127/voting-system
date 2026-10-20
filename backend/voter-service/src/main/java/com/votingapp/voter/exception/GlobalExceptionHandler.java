@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -46,10 +47,7 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Identity-service is unreachable or returned an error. Registration
-     * cannot proceed. Surface as 503 Service Unavailable rather than 500
-     * Internal Server Error — the failure is a downstream dependency issue,
-     * not a bug in voter-service. Clients should retry later.
+     * Identity-service is unreachable or returned an error.
      */
     @ExceptionHandler(IdentityServiceClient.IdentityServiceUnavailableException.class)
     public ResponseEntity<ApiErrorResponse> handleIdentityUnavailable(
@@ -59,6 +57,20 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.SERVICE_UNAVAILABLE, "Service unavailable",
                 "Identity verification is temporarily unavailable. Try again shortly.",
                 req, Map.of());
+    }
+
+    /**
+     * Honour ResponseStatusException from controllers. Without this handler,
+     * the catch-all Exception handler would mask the status (e.g. a 404 from
+     * ResponseStatusException(HttpStatus.NOT_FOUND) becomes a 500).
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ApiErrorResponse> handleResponseStatus(ResponseStatusException ex,
+                                                                 HttpServletRequest req) {
+        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+        String title = status.getReasonPhrase();
+        String detail = ex.getReason() != null ? ex.getReason() : title;
+        return build(status, title, detail, req, Map.of());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
