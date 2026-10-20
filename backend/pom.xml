@@ -39,6 +39,7 @@
         <module>identity-service</module>
         <module>auth-service</module>
         <module>election-service</module>
+        <module>candidate-service</module>
     </modules>
 
     <dependencyManagement>
