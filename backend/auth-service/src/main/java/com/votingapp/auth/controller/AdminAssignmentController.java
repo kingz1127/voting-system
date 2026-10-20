@@ -42,33 +42,29 @@ public class AdminAssignmentController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(
             summary = "Assign a scope to an Admin",
-            description = "Only SUPER_ADMIN can call this. Idempotent against duplicate active scopes."
+            description = "Only SUPER_ADMIN can call this. Returns 409 on duplicate active scope."
     )
     @ApiResponse(responseCode = "201", description = "Assignment created")
     @ApiResponse(responseCode = "400", description = "Invalid input")
     @ApiResponse(responseCode = "403", description = "Caller is not SUPER_ADMIN")
-    @ApiResponse(responseCode = "409", description = "Admin already has this scope")
+    @ApiResponse(responseCode = "409", description = "Admin already has this active scope")
     public AdminAssignmentResponse assign(@Valid @RequestBody AdminAssignRequest request) {
         AuthenticationPrincipal caller = RequestContext.requirePrincipal();
-        // The service needs the caller's login id to record who assigned.
-        // We look it up via the loginId of the caller's user id. Simpler:
-        // assume the caller's loginId equals the JWT subject? No, subject is
-        // the user id. We need to fetch the caller's loginId.
-        // Cleanest: add a lookup here, or change the service to accept the
-        // assigner's userId and fetch internally. We do the latter by
-        // delegating to the service with the caller's userId, and the
-        // service resolves the loginId from the UserAccountRepository.
-        //
-        // For now, the AdminAssignmentService.assignAdmin takes loginIds.
-        // We resolve the caller's loginId here.
-        throw new UnsupportedOperationException(
-                "TODO: resolve caller loginId or refactor service signature");
+        AdminAssignment assignment = service.assignAdmin(
+                request.adminLoginId(),
+                request.scopeType(),
+                request.scopeValue(),
+                caller.userId(),
+                request.notes()
+        );
+        return toResponse(assignment);
     }
 
     @GetMapping(path = "/{adminId}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "List active assignments for an admin")
     @ApiResponse(responseCode = "200", description = "List of active assignments")
+    @ApiResponse(responseCode = "403", description = "Caller is not SUPER_ADMIN")
     public List<AdminAssignmentResponse> list(@PathVariable UUID adminId) {
         return service.listActiveAssignments(adminId).stream()
                 .map(this::toResponse)
@@ -77,13 +73,21 @@ public class AdminAssignmentController {
 
     @DeleteMapping(path = "/{assignmentId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('ADMIN')")
-    @Operation(summary = "Revoke an assignment")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @Operation(
+            summary = "Revoke an assignment",
+            description = """
+                    Either the original assigner or any SUPER_ADMIN may revoke.
+                    This endpoint requires authentication; the caller's identity
+                    is checked by AdminAssignmentService.
+                    """
+    )
     @ApiResponse(responseCode = "204", description = "Assignment revoked")
+    @ApiResponse(responseCode = "403", description = "Caller not authorized to revoke this assignment")
+    @ApiResponse(responseCode = "409", description = "Already revoked")
     public void revoke(@PathVariable UUID assignmentId) {
         AuthenticationPrincipal caller = RequestContext.requirePrincipal();
-        throw new UnsupportedOperationException(
-                "TODO: resolve caller loginId or refactor service signature");
+        service.revokeAssignment(assignmentId, caller.userId());
     }
 
     private AdminAssignmentResponse toResponse(AdminAssignment a) {

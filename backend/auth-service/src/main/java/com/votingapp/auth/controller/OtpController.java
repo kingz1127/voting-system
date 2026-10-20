@@ -31,10 +31,9 @@ public class OtpController {
             summary = "Verify an OTP for a given user and purpose",
             description = """
                     Verifies a 6-digit OTP previously issued for the given userId
-                    and purpose. On success, returns 204. On wrong code, returns
-                    400. After 5 wrong attempts, the OTP is invalidated and the
-                    response is 429. If the OTP expired or was never issued,
-                    returns 400 with a specific message.
+                    and purpose. On success: 204. On wrong code: 400. After 5
+                    wrong attempts: 429 (code invalidated). If expired or never
+                    issued: 400.
                     """
     )
     @ApiResponse(responseCode = "204", description = "OTP verified")

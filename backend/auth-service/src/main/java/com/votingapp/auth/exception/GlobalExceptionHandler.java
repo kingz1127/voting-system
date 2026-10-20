@@ -28,13 +28,6 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage(), req, Map.of());
     }
 
-    @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<ApiErrorResponse> handleIllegalState(IllegalStateException ex, HttpServletRequest req) {
-        log.warn("Illegal state: {}", ex.getMessage());
-        return build(HttpStatus.CONFLICT, "Conflict",
-                "The operation could not be completed in the current state", req, Map.of());
-    }
-
     @ExceptionHandler(JwtValidationException.class)
     public ResponseEntity<ApiErrorResponse> handleJwt(JwtValidationException ex, HttpServletRequest req) {
         return build(HttpStatus.UNAUTHORIZED, "Unauthorized", "Authentication failed", req, Map.of());

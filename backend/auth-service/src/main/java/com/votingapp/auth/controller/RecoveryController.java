@@ -1,5 +1,6 @@
 package com.votingapp.auth.controller;
 
+import com.votingapp.auth.dto.RecoveryCompleteRequest;
 import com.votingapp.auth.dto.RecoveryCompleteResponse;
 import com.votingapp.auth.dto.RecoveryConfirmBiometricRequest;
 import com.votingapp.auth.dto.RecoveryConfirmOtpRequest;
@@ -17,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import com.votingapp.auth.dto.RecoveryCompleteRequest;
 
 import java.util.UUID;
 
@@ -69,6 +69,8 @@ public class RecoveryController {
                     Records the new device identifier and starts the cooling-off
                     period. The biometric challenge itself is performed by the
                     client; this endpoint trusts that it succeeded.
+                    (Server-side biometric challenge verification is deferred —
+                    see ADR-011.)
                     """
     )
     @ApiResponse(responseCode = "204", description = "Biometric confirmed; cooling-off started")

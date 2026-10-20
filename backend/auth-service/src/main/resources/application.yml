@@ -4,8 +4,8 @@ spring:
 
   datasource:
     url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/auth}
-    username: ${AUTH_DB_USER:voting}
-    password: ${AUTH_DB_PASSWORD:voting}
+    username: ${AUTH_DB_USER:postgres}
+    password: ${AUTH_DB_PASSWORD:adedeji1127}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10

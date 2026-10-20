@@ -14,8 +14,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.votingapp.auth.service.AuthService;
 import java.time.Instant;
-
-import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -142,6 +140,26 @@ public class AuthExceptionHandler {
                         req.getHeader("X-Correlation-Id"),
                         Map.of("retryAfterSeconds", Long.toString(retryAfterSeconds))
                 ));
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(
+            org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(
+            org.springframework.security.access.AccessDeniedException ex,
+            HttpServletRequest req) {
+        return build(HttpStatus.FORBIDDEN, "Forbidden",
+                "You do not have permission to perform this operation", req, Map.of());
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiErrorResponse> handleIllegalState(IllegalStateException ex,
+                                                               HttpServletRequest req) {
+        String msg = ex.getMessage() == null ? "" : ex.getMessage();
+        if (msg.contains("Only SUPER_ADMIN") || msg.contains("SUPER_ADMIN can")
+                || msg.contains("Only the original assigner")) {
+            return build(HttpStatus.FORBIDDEN, "Forbidden", msg, req, Map.of());
+        }
+        return build(HttpStatus.CONFLICT, "Conflict", msg, req, Map.of());
     }
 
     private ResponseEntity<ApiErrorResponse> build(HttpStatus status, String title, String detail,
