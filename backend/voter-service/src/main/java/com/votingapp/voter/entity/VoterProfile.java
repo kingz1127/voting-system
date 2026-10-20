@@ -75,6 +75,12 @@ public class VoterProfile {
     @Column(name = "registered_ward", nullable = false, length = 100)
     private String registeredWard;
 
+    @Column(name = "senatorial_district", length = 100)
+    private String senatorialDistrict;
+
+    @Column(name = "federal_constituency", length = 100)
+    private String federalConstituency;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", nullable = false, length = 32)
     private VerificationStatus verificationStatus;
@@ -152,6 +158,8 @@ public class VoterProfile {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version; }
+    public String getSenatorialDistrict() { return senatorialDistrict; }
+    public String getFederalConstituency() { return federalConstituency; }
 
     // State transitions
 
@@ -187,6 +195,20 @@ public class VoterProfile {
         this.verifiedByAdminId = verifierId;
         this.verifiedAt = now;
         this.rejectionReason = reason.trim();
+        this.updatedAt = now;
+    }
+
+    /**
+     * Sets the derived senatorial district and federal constituency. Both
+     * are nullable — if the LGA has no mapping, they remain null and the
+     * voter is eligible for President/Governor/Chairman/Councillor races
+     * only. Senate and House of Reps races are omitted from their ballot.
+     */
+    public void setDerivedDistricts(String senatorialDistrict,
+                                    String federalConstituency,
+                                    Instant now) {
+        this.senatorialDistrict = senatorialDistrict;
+        this.federalConstituency = federalConstituency;
         this.updatedAt = now;
     }
 }

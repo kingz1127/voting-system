@@ -13,6 +13,8 @@ public record VoterProfileResponse(
         NigerianState registeredState,
         String registeredLga,
         String registeredWard,
+        String senatorialDistrict,
+        String federalConstituency,
         VerificationStatus verificationStatus,
         Instant verifiedAt,
         String rejectionReason,

@@ -2,7 +2,9 @@ package com.votingapp.voter.service.impl;
 
 import com.votingapp.common.enums.NigerianState;
 import com.votingapp.voter.client.IdentityServiceClient;
+import com.votingapp.voter.entity.LgaMapping;
 import com.votingapp.voter.entity.VoterProfile;
+import com.votingapp.voter.repository.LgaMappingRepository;
 import com.votingapp.voter.repository.VoterProfileRepository;
 import com.votingapp.voter.service.VoterRegistrationService;
 import org.slf4j.Logger;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -21,13 +24,16 @@ public class VoterRegistrationServiceImpl implements VoterRegistrationService {
 
     private final VoterProfileRepository repository;
     private final IdentityServiceClient identityServiceClient;
+    private final LgaMappingRepository lgaMappingRepository;
     private final Clock clock;
 
     public VoterRegistrationServiceImpl(VoterProfileRepository repository,
                                         IdentityServiceClient identityServiceClient,
+                                        LgaMappingRepository lgaMappingRepository,
                                         Clock clock) {
         this.repository = repository;
         this.identityServiceClient = identityServiceClient;
+        this.lgaMappingRepository = lgaMappingRepository;
         this.clock = clock;
     }
 
@@ -73,9 +79,6 @@ public class VoterRegistrationServiceImpl implements VoterRegistrationService {
         }
 
         // ---- Identity cross-check ----
-        // This call may throw IdentityServiceUnavailableException, which
-        // propagates unchanged. Registration must not proceed without a
-        // successful cross-check.
         IdentityServiceClient.VerificationResult verification =
                 identityServiceClient.verify(appIdentityNumber.trim(), fullName.trim(), selfieRef);
 
@@ -85,23 +88,35 @@ public class VoterRegistrationServiceImpl implements VoterRegistrationService {
             case NAME_MISMATCH -> throw new IllegalStateException(
                     "The submitted name does not match the identity record");
             case MANUAL_REVIEW, MATCH -> {
-                // Proceed to create the profile. In MANUAL_REVIEW, an admin
-                // will compare selfies during the verification queue review.
-                // In MATCH (reserved for future facial verification), the
-                // identity is confirmed and the review is still required per
-                // the product's jurisdiction-lock-in rule.
+                // Proceed to create the profile.
             }
         }
+
+        // ---- LGA mapping lookup (nullable) ----
+        // If the (state, lga) is not in the seed data, both fields remain
+        // null and the voter is eligible for President/Governor/Chairman/
+        // Councillor races only. Senate and House of Reps are omitted from
+        // their ballot by ballot-service.
+        Optional<LgaMapping> mapping = lgaMappingRepository
+                .findByStateAndLga(registeredState, registeredLga.trim());
 
         // ---- Persist ----
         Instant now = Instant.now(clock);
         VoterProfile profile = new VoterProfile(
                 userId, appIdentityNumber, fullName, registeredState,
                 registeredLga, registeredWard, now);
+
+        mapping.ifPresent(m -> profile.setDerivedDistricts(
+                m.getSenatorialDistrict(),
+                m.getFederalConstituency(),
+                now));
+
         VoterProfile saved = repository.saveAndFlush(profile);
 
-        log.info("Voter registered: id={} userId={} state={} lga={} ward={} identityDecision={}",
+        log.info("Voter registered: id={} userId={} state={} lga={} ward={} " +
+                        "senatorialDistrict={} federalConstituency={} identityDecision={}",
                 saved.getId(), userId, registeredState, registeredLga, registeredWard,
+                saved.getSenatorialDistrict(), saved.getFederalConstituency(),
                 verification.decision());
 
         return saved;

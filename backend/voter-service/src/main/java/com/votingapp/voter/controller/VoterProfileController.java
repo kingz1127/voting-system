@@ -56,6 +56,8 @@ public class VoterProfileController {
                 p.getRegisteredState(),
                 p.getRegisteredLga(),
                 p.getRegisteredWard(),
+                p.getSenatorialDistrict(),
+                p.getFederalConstituency(),
                 p.getVerificationStatus(),
                 p.getVerifiedAt(),
                 p.getRejectionReason(),
