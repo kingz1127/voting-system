@@ -10,7 +10,7 @@ CREATE DATABASE auth;
 CREATE DATABASE election;
 CREATE DATABASE candidate;
 -- Added as each service is built:
--- CREATE DATABASE voter;
+CREATE DATABASE voter;
 -- CREATE DATABASE ballot;
 -- CREATE DATABASE tally;
 -- CREATE DATABASE notification;
