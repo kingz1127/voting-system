@@ -32,6 +32,7 @@ unions, cooperatives, clubs), and educational demonstrations.
     │   ├── docker-compose.yml         Postgres and Redis
     │   └── postgres-init/             One-time DB provisioning SQL
     ├── docs/                          Design, security, operational docs
+    │   └── batch4-summary.md          Summary of Batch 4
     ├── .env.example                   Environment variable template
     ├── .gitignore
     └── README.md
@@ -46,9 +47,9 @@ Audit services are added in later batches.
 |---|---|---|---|
 | `votingapp-common` | Shared enums, DTOs, events, constants | Complete (Batch 1) | 16 |
 | `identity-service` | App Identity Number issuance | Complete (Batch 2.5) | 18 |
-| `auth-service` | Login, JWT, OTP, session, recovery | Complete (Batch 3.4) | 96 |
+| `auth-service` | Login, JWT, OTP, session, recovery, admin assignments | Complete (Batch 4.7) | 100 |
 | `election-service` | Election cycles, offices, parties | Complete (Batch 4.3) | 38 |
-| `candidate-service` | Candidate registration and approval | Services complete (Batch 4.5); controllers in Batch 4.6 | 10 |
+| `candidate-service` | Candidate registration and approval | Complete (Batch 4.6) | 21 |
 | `voter-service` | Voter profiles and verification | Not started | — |
 | `ballot-service` | Ballot generation and vote casting | Not started | — |
 | `tally-service` | Hash-chained tally aggregation | Not started | — |
@@ -60,12 +61,11 @@ Audit services are added in later batches.
 Test count breakdowns:
 
 - `identity-service`: 15 unit + 3 Testcontainers integration = 18.
-- `auth-service`: 73 unit + 23 Testcontainers + MockMvc integration = 96.
+- `auth-service`: 73 unit + 27 Testcontainers + MockMvc integration = 100.
 - `election-service`: 17 unit + 21 MockMvc integration = 38.
-- `candidate-service`: 10 unit = 10 (controllers and HTTP integration
-  tests arrive in Batch 4.6).
+- `candidate-service`: 10 unit + 11 MockMvc integration = 21.
 
-Total across the reactor as of Batch 4.5: **178 tests, all passing.**
+Total across the reactor as of Batch 4.8: **193 tests, all passing.**
 
 ## Prerequisites
 
@@ -97,12 +97,12 @@ is running, then confirm the Testcontainers version in `backend/pom.xml`.
 
 ### Docker memory
 
-The `auth-service` and `election-service` integration tests start one
-Postgres container per test class, four and three classes respectively.
-Docker Desktop default memory (3.77 GiB on a fresh install) can be tight.
-If integration tests fail with `Container startup failed` or the JVM dies
-during the run, increase Docker Desktop's memory allocation to at least
-6 GiB via **Settings → Resources → Advanced → Memory**.
+The `auth-service`, `election-service`, and `candidate-service` integration
+tests start Postgres containers (and Redis for auth-service) per test
+class. Docker Desktop default memory (3.77 GiB on a fresh install) can be
+tight. If integration tests fail with `Container startup failed` or the
+JVM dies during the run, increase Docker Desktop's memory allocation to
+at least 6 GiB via **Settings → Resources → Advanced → Memory**.
 
 ## Building and testing
 
@@ -111,14 +111,14 @@ From `backend/`:
     mvn -q -DskipTests clean install
     mvn test
 
-Expected at the end of Batch 4.5 (with Docker running):
+Expected at the end of Batch 4.8 (with Docker running):
 
     votingapp-common    Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
     identity-service    Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
-    auth-service        Tests run: 96, Failures: 0, Errors: 0, Skipped: 0
+    auth-service        Tests run: 100, Failures: 0, Errors: 0, Skipped: 0
     election-service    Tests run: 38, Failures: 0, Errors: 0, Skipped: 0
-    candidate-service   Tests run: 10, Failures: 0, Errors: 0, Skipped: 0
-    Total               178 tests, all passing
+    candidate-service   Tests run: 21, Failures: 0, Errors: 0, Skipped: 0
+    Total               193 tests, all passing
 
 Tests marked with Testcontainers will fail if Docker is not running. That
 is intentional — they verify Flyway migrations, JPA mappings, and Redis
@@ -247,7 +247,7 @@ Prerequisites: PostgreSQL and Redis are running, Docker Desktop is healthy.
   the `dev` profile is active; it is not created in any other profile.
 - Raises log levels to `DEBUG` for `com.votingapp` and `org.hibernate.SQL`.
 
-### Available endpoints (Batch 3.4)
+### Available endpoints (Batch 4.7)
 
 Authentication:
 - `POST /auth/login`
@@ -266,7 +266,10 @@ Admin assignment (requires SUPER_ADMIN):
 - `GET /admin/assignments/{adminId}`
 - `DELETE /admin/assignments/{id}`
 
-### Verify (Batch 3.4)
+Internal service-to-service (requires SUPER_ADMIN, see security note):
+- `GET /admin/assignments/{adminId}/has-scope?scopeType=...&scopeValue=...`
+
+### Verify (Batch 4.7)
 
     curl http://localhost:8083/actuator/health
     # {"status":"UP"}
@@ -366,16 +369,10 @@ that, in production, are set by the API Gateway:
 - `X-User-Id` — UUID of the authenticated user
 - `X-User-Role` — `SUPER_ADMIN`, `ADMIN`, or `VOTER`
 
-**This is a deliberate design choice.** The API Gateway (Batch 9) will:
-
-1. Validate the JWT with `auth-service`'s public key
-2. Strip any inbound `X-User-*` headers supplied by clients
-3. Set the authenticated `X-User-*` headers based on the JWT's claims
-4. Forward the request to the downstream service
-
-**Until Batch 9 deploys the gateway, election-service must not be exposed
-to the public internet.** In development, any client can forge the headers
-and be authenticated.
+**This is a deliberate design choice.** The API Gateway (Batch 9) will
+validate the JWT, strip inbound `X-User-*` headers supplied by clients,
+and set fresh values from the JWT claims. Until Batch 9 deploys the
+gateway, election-service must not be exposed to the public internet.
 
 ### Verify (Batch 4.3)
 
@@ -425,6 +422,8 @@ Expected: `201 Created` with a JSON body containing the cycle `id`,
 ## Running `candidate-service` locally
 
 Prerequisites: PostgreSQL is running, Docker Desktop is healthy.
+`auth-service` should also be running (see below), otherwise candidate
+registration is denied (fail-closed).
 
 ### From IntelliJ
 
@@ -443,49 +442,43 @@ Prerequisites: PostgreSQL is running, Docker Desktop is healthy.
 - Enables Swagger UI on `http://localhost:8085/swagger-ui/index.html`.
 - Raises log levels to `DEBUG` for `com.votingapp` and `org.hibernate.SQL`.
 
-### Available endpoints (Batch 4.5)
+### Available endpoints (Batch 4.6)
 
-**Controllers arrive in Batch 4.6.** As of Batch 4.5, `candidate-service`
-exposes only `/actuator/health` and `/actuator/info`. The service layer is
-implemented and tested, but not yet exposed over HTTP.
-
-Endpoints planned for 4.6:
-- `POST /candidates` (ADMIN, scoped to office via auth-service)
+- `POST /candidates` (ADMIN, scope verified via auth-service)
 - `GET /candidates?officeId=...` (any authenticated user)
 - `POST /candidates/{id}/approve` (SUPER_ADMIN)
 - `POST /candidates/{id}/reject` (SUPER_ADMIN, reason required)
 
-### Verify (Batch 4.5)
+### Authentication model (development)
+
+Like `election-service`, `candidate-service` trusts `X-User-Id` and
+`X-User-Role` headers. See the election-service section above for the
+full model and its development-time risks.
+
+**Additional concern:** `candidate-service` performs a real HTTP call to
+`auth-service` to check admin scope. If `auth-service` is not running, or
+is unreachable, or returns an error, the registration is denied.
+
+### Verify (Batch 4.6)
 
     curl http://localhost:8085/actuator/health
     # {"status":"UP"}
 
-Check the `candidate` database exists:
+Sample flow:
+1. Start `auth-service` (port 8083) and `election-service` (port 8084).
+2. Start `candidate-service` (port 8085).
+3. Create an election cycle and office via election-service.
+4. Assign an ADMIN to that office via auth-service.
+5. Log in as that ADMIN via auth-service, get an access token.
+6. Call `POST /candidates` on candidate-service, passing the
+   `X-User-Id` and `X-User-Role` headers based on the ADMIN's identity.
 
-    docker exec -it voting-postgres psql -U voting -d candidate -c "\dt"
-
-Expected: `candidate`, `flyway_schema_history` tables.
-
-### Cross-service dependencies
-
-`candidate-service` calls two other services:
-
-- **`auth-service`** — to verify that an ADMIN is scoped to the office they
-  are registering a candidate for. This uses the (upcoming) endpoint
-  `GET /admin/assignments/{adminId}/has-scope?scopeType=OFFICE&scopeValue={officeId}`,
-  added to auth-service in Batch 4.7. Until then, `AuthServiceClientImpl`
-  fails closed: if the endpoint is missing (404), the client returns false,
-  and registration is denied. This is deliberate — an admin whose scope
-  cannot be verified cannot register candidates.
-
-- **`election-service`** — not called at present. If cross-service validation
-  of office or party existence is needed in a later batch, a similar client
-  will be added.
+The registration will only succeed if `auth-service` confirms the admin
+is scoped to the office.
 
 ### Configuration
 
-`candidate-service` reads environment variables with sensible defaults
-(defined in `src/main/resources/application.yml`):
+`candidate-service` reads environment variables with sensible defaults:
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -502,9 +495,7 @@ Expected: `candidate`, `flyway_schema_history` tables.
   takes longer to respond to a scope check, the registration request fails
   (fail-closed).
 - **Duplicate prevention** — a candidate with the same name, party, and
-  office in the same election cycle cannot be registered twice. This is
-  enforced both at the application level and by a database unique index
-  on `(election_cycle_id, office_id, party_id, lower(name))`.
+  office in the same election cycle cannot be registered twice.
 
 ## Development conventions
 
@@ -541,6 +532,10 @@ Expected: `candidate`, `flyway_schema_history` tables.
   a streamed body throws `ResourceAccessException: cannot retry due to
   server authentication, in streaming mode`. `MockMvc` runs requests
   through the real MVC stack in-process without an actual HTTP client.
+- **Use `MockWebServer` for testing `WebClient` and `RestTemplate`
+  clients.** It starts a real HTTP server and returns real HTTP responses,
+  catching URL-encoding, header, and JSON-parsing bugs that mocked clients
+  would miss. See `AuthServiceClientImplTest` in candidate-service.
 - **Every service that injects `SecureRandom` or `Clock` must declare the
   corresponding `@Bean` in its `@SpringBootApplication` class.** Spring
   does not auto-provide these.
@@ -550,12 +545,7 @@ Expected: `candidate`, `flyway_schema_history` tables.
 - **`@ExceptionHandler` methods must be unique per exception type across
   all `@ControllerAdvice` classes.** Two handlers for the same exception
   type cause `Ambiguous @ExceptionHandler method mapped` at startup, or
-  silent undefined behavior at runtime. `IllegalStateException` is
-  handled by `AuthExceptionHandler` in `auth-service` (with message-based
-  branching for permission failures → 403 vs conflicts → 409) and is
-  deliberately absent from `GlobalExceptionHandler`. In `election-service`
-  and `candidate-service`, `IllegalStateException` is handled once in
-  `GlobalExceptionHandler` (returns 409).
+  silent undefined behavior at runtime.
 - **Lazy-loaded JPA associations accessed outside a transaction throw
   `LazyInitializationException`.** Use `JOIN FETCH` in the repository
   query when a service method's return value is mapped to a DTO outside
@@ -563,15 +553,14 @@ Expected: `candidate`, `flyway_schema_history` tables.
 - **Cross-service references use UUIDs, not foreign keys.** `closed_by`
   in `election_cycle` and `party_id`, `office_id`, `election_cycle_id` in
   `candidate` store UUIDs from other services, with no database-level
-  foreign keys. Cross-service FKs would defeat independent service
-  ownership.
+  foreign keys.
 - **Downstream services trust `X-User-*` headers set by the gateway.**
   Do not parse JWTs in `election-service`, `candidate-service`, or any
   downstream service. Only the API Gateway validates tokens.
 - **Cross-service clients fail closed.** `AuthServiceClientImpl` returns
   `false` if auth-service is unreachable, times out, or returns an
-  unexpected response. The caller then denies the operation. Do not
-  silently allow operations when a downstream check is unavailable.
+  unexpected response. Do not silently allow operations when a downstream
+  check is unavailable.
 
 ## Security posture
 
@@ -613,6 +602,14 @@ Expected: `candidate`, `flyway_schema_history` tables.
   Registration is allowed only if `auth-service` confirms the caller is
   scoped to the target office. If the check fails (timeout, error, or a
   negative answer), the operation is denied.
+- **The `has-scope` endpoint on auth-service is currently restricted to
+  `SUPER_ADMIN`.** In production, this should be restricted to services
+  acting with a dedicated `SERVICE` role, not to interactive SUPER_ADMIN
+  users. That separation is introduced in Batch 9 with the API Gateway
+  and mTLS or service tokens. Between now and then, only SUPER_ADMIN can
+  call this endpoint, and interactive SUPER_ADMIN sessions are only
+  obtainable through `auth-service` login (which is itself rate-limited
+  and audited).
 
 Full threat model: `docs/security-threat-model.md` (added in Batch 11).
 
@@ -630,6 +627,7 @@ in Batch 11. Until then, refer to:
 - `docs/security-threat-model.md` (planned)
 - `docs/voting-integrity-limitations.md` (planned — everything this system
   does **not** claim to do)
+- `docs/batch4-summary.md` (added in Batch 4.8 — summary of Batch 4)
 
 ## Contributing
 
