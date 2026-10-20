@@ -44,7 +44,7 @@ Notification, and Audit services are added in later batches.
 |---|---|---|---|
 | `votingapp-common` | Shared enums, DTOs, events, constants | Complete (Batch 1) | 16 |
 | `identity-service` | App Identity Number issuance | Complete (Batch 2.5) | 18 |
-| `auth-service` | Login, JWT, OTP, session, recovery | Services complete (Batch 3.3); controllers/endpoints in Batch 3.4 | 66 |
+| `auth-service` | Login, JWT, OTP, session, recovery | Complete (Batch 3.4) | 96 |
 | `election-service` | Election cycles and offices | Not started | — |
 | `candidate-service` | Candidate registration and approval | Not started | — |
 | `voter-service` | Voter profiles and verification | Not started | — |
@@ -57,9 +57,10 @@ Notification, and Audit services are added in later batches.
 
 Test count breakdowns:
 
-- `identity-service`: 15 unit + 3 Testcontainers = 18.
-- `auth-service`: 66 (unit + Testcontainers; no HTTP-layer tests yet —
-  those arrive in Batch 3.4 with the controllers).
+- `identity-service`: 15 unit + 3 Testcontainers integration = 18.
+- `auth-service`: 73 unit + 23 Testcontainers + MockMvc integration = 96.
+
+Total across the reactor as of Batch 3.4: **130 tests, all passing.**
 
 ## Prerequisites
 
@@ -89,6 +90,15 @@ Testcontainers reports "Could not find a valid Docker environment" or
 sends a `400 Bad Request` to the Docker API, first confirm Docker Desktop
 is running, then confirm the Testcontainers version in `backend/pom.xml`.
 
+### Docker memory
+
+The `auth-service` integration tests start one Postgres container and one
+Redis container per test class, four test classes in total. Docker Desktop
+default memory (3.77 GiB on a fresh install) can be tight. If integration
+tests fail with `Container startup failed` or the JVM dies during the run,
+increase Docker Desktop's memory allocation to at least 6 GiB via
+**Settings → Resources → Advanced → Memory**.
+
 ## Building and testing
 
 From `backend/`:
@@ -96,12 +106,12 @@ From `backend/`:
     mvn -q -DskipTests clean install
     mvn test
 
-Expected at the end of Batch 3.3 (with Docker running):
+Expected at the end of Batch 3.4 (with Docker running):
 
     votingapp-common    Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
     identity-service    Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
-    auth-service        Tests run: 66, Failures: 0, Errors: 0, Skipped: 0
-    Total               100 tests, all passing
+    auth-service        Tests run: 96, Failures: 0, Errors: 0, Skipped: 0
+    Total               130 tests, all passing
 
 Tests marked with Testcontainers will fail if Docker is not running. That
 is intentional — they verify Flyway migrations, JPA mappings, and Redis
@@ -227,21 +237,50 @@ Prerequisites: PostgreSQL and Redis are running, Docker Desktop is healthy.
   the `dev` profile is active; it is not created in any other profile.
 - Raises log levels to `DEBUG` for `com.votingapp` and `org.hibernate.SQL`.
 
-**Note:** as of Batch 3.3, `auth-service` has no HTTP controllers yet.
-The application starts, opens a database connection, and connects to Redis,
-but exposes only the actuator endpoints. Login, OTP, recovery, and admin
-assignment endpoints arrive in Batch 3.4.
+### Available endpoints (Batch 3.4)
 
-### Verify (Batch 3.3)
+Authentication:
+- `POST /auth/login`
+- `POST /auth/refresh`
+- `POST /auth/logout`
+- `POST /auth/otp/verify`
+
+Account recovery:
+- `POST /auth/recovery/start`
+- `POST /auth/recovery/confirm-otp`
+- `POST /auth/recovery/confirm-biometric`
+- `POST /auth/recovery/complete`
+
+Admin assignment (requires SUPER_ADMIN):
+- `POST /admin/assignments`
+- `GET /admin/assignments/{adminId}`
+- `DELETE /admin/assignments/{id}`
+
+### Verify (Batch 3.4)
 
     curl http://localhost:8083/actuator/health
     # {"status":"UP"}
+
+Open Swagger UI at `http://localhost:8083/swagger-ui/index.html` to
+exercise the endpoints. Use the dev Super Admin credentials:
+
+    POST /auth/login
+    {
+      "loginId": "superadmin",
+      "password": "admin",
+      "deviceId": "dev-test-device",
+      "forceLogout": false
+    }
+
+Response contains `accessToken`, `refreshToken`, `sessionId`, and `role`.
+Use `Authorization: Bearer <accessToken>` for authenticated endpoints.
 
 Check the dev Super Admin account exists in the `auth` database:
 
     docker exec -it voting-postgres psql -U voting -d auth -c "SELECT login_id, role, status FROM user_account;"
 
-Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`, `status=ACTIVE`.
+Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`,
+`status=ACTIVE`.
 
 ### Configuration
 
@@ -295,15 +334,39 @@ Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`, `status=ACTIVE
 - **The parent POM's compiler plugin must not declare
   `<annotationProcessorPaths>`.** This disables automatic annotation
   processor discovery and can break the test compiler classpath.
+- **Test files must end in `Test`, not `IT`.** Surefire only discovers
+  `*Test`, `Test*`, `*Tests`, `*TestCase`. Files ending in `IT` are for
+  the Failsafe plugin (used at `mvn verify`), which we do not use. This
+  is why we renamed `AdminAssignmentRepositoryIT` to
+  `AdminAssignmentRepositoryTest` and the four auth-service integration
+  test classes similarly.
 - **Testcontainers for integration tests.** Each test class that needs a
   database or Redis starts its own container. Tests are independent and
   safe to run in parallel.
+- **Use `MockMvc` for HTTP-layer tests, not `TestRestTemplate`.** With
+  `TestRestTemplate` and JDK's `HttpURLConnection`, a 401 response after
+  a streamed body throws `ResourceAccessException: cannot retry due to
+  server authentication, in streaming mode`. `MockMvc` runs requests
+  through the real MVC stack in-process without an actual HTTP client,
+  avoiding this. All four auth-service integration test classes use
+  `MockMvc` with `@AutoConfigureMockMvc`.
 - **Every service that injects `SecureRandom` or `Clock` must declare the
   corresponding `@Bean` in its `@SpringBootApplication` class.** Spring
   does not auto-provide these.
 - **When a service uses `@ConfigurationProperties`, the application class
   must have `@ConfigurationPropertiesScan`.** Without it, Spring will not
   register the property class as a bean.
+- **`@ExceptionHandler` methods must be unique per exception type across
+  all `@ControllerAdvice` classes.** Two handlers for the same exception
+  type cause `Ambiguous @ExceptionHandler method mapped` at startup, or
+  silent undefined behavior at runtime. `IllegalStateException` is
+  handled by `AuthExceptionHandler` in `auth-service` (with message-based
+  branching for permission failures → 403 vs conflicts → 409) and is
+  deliberately absent from `GlobalExceptionHandler`.
+- **Lazy-loaded JPA associations accessed outside a transaction throw
+  `LazyInitializationException`.** Use `JOIN FETCH` in the repository
+  query when a service method's return value is mapped to a DTO outside
+  the service's `@Transactional` scope.
 
 ## Security posture
 
