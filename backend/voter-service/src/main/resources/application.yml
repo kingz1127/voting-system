@@ -58,6 +58,7 @@ app:
     identity:
       base-url: ${IDENTITY_SERVICE_URL:http://localhost:8082}
       timeout: PT5S
+      service-token: ${IDENTITY_SERVICE_TOKEN:}
 
 logging:
   level:
