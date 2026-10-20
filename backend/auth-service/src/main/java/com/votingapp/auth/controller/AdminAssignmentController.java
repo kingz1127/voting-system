@@ -14,14 +14,9 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+import com.votingapp.auth.dto.HasScopeResponse;
+import com.votingapp.auth.enums.AdminScopeType;
 
 import java.util.List;
 import java.util.UUID;
@@ -88,6 +83,32 @@ public class AdminAssignmentController {
     public void revoke(@PathVariable UUID assignmentId) {
         AuthenticationPrincipal caller = RequestContext.requirePrincipal();
         service.revokeAssignment(assignmentId, caller.userId());
+    }
+
+    @GetMapping(path = "/{adminId}/has-scope")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(
+            summary = "Check if an admin has a specific scope assignment",
+            description = """
+                    Internal service-to-service endpoint used by candidate-service
+                    (and later voter-service and ballot-service) to verify that
+                    an admin is authorized for a specific scope before performing
+                    a scoped operation.
+
+                    Only SUPER_ADMIN may call this. In production this should be
+                    restricted to services acting with a dedicated SERVICE role,
+                    not to interactive SUPER_ADMIN users. That separation is
+                    introduced in Batch 9 along with the API Gateway.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "Result of the scope check")
+    @ApiResponse(responseCode = "403", description = "Caller is not SUPER_ADMIN")
+    public HasScopeResponse hasScope(
+            @PathVariable UUID adminId,
+            @RequestParam AdminScopeType scopeType,
+            @RequestParam String scopeValue) {
+        boolean has = service.isAdminScopedTo(adminId, scopeType, scopeValue);
+        return new HasScopeResponse(has);
     }
 
     private AdminAssignmentResponse toResponse(AdminAssignment a) {
