@@ -25,7 +25,8 @@ unions, cooperatives, clubs), and educational demonstrations.
     │   ├── pom.xml                    Parent POM (aggregator)
     │   ├── votingapp-common/          Shared enums, DTOs, events, constants
     │   ├── identity-service/          App Identity Number issuance
-    │   └── auth-service/              Login, JWT, OTP, sessions, recovery
+    │   ├── auth-service/              Login, JWT, OTP, sessions, recovery
+    │   └── election-service/          Election cycles, offices, parties
     ├── infrastructure/                Local Docker infrastructure
     │   ├── docker-compose.yml         Postgres and Redis
     │   └── postgres-init/             One-time DB provisioning SQL
@@ -35,7 +36,7 @@ unions, cooperatives, clubs), and educational demonstrations.
     └── README.md
 
 The React Native client (`voting-app/`) is added in a later phase.
-The API Gateway, Election, Candidate, Voter, Ballot, Tally, Live Results,
+The API Gateway, Candidate, Voter, Ballot, Tally, Live Results,
 Notification, and Audit services are added in later batches.
 
 ## Backend module status
@@ -45,7 +46,7 @@ Notification, and Audit services are added in later batches.
 | `votingapp-common` | Shared enums, DTOs, events, constants | Complete (Batch 1) | 16 |
 | `identity-service` | App Identity Number issuance | Complete (Batch 2.5) | 18 |
 | `auth-service` | Login, JWT, OTP, session, recovery | Complete (Batch 3.4) | 96 |
-| `election-service` | Election cycles and offices | Not started | — |
+| `election-service` | Election cycles, offices, parties | Complete (Batch 4.3) | 38 |
 | `candidate-service` | Candidate registration and approval | Not started | — |
 | `voter-service` | Voter profiles and verification | Not started | — |
 | `ballot-service` | Ballot generation and vote casting | Not started | — |
@@ -59,8 +60,9 @@ Test count breakdowns:
 
 - `identity-service`: 15 unit + 3 Testcontainers integration = 18.
 - `auth-service`: 73 unit + 23 Testcontainers + MockMvc integration = 96.
+- `election-service`: 17 unit + 21 MockMvc integration = 38.
 
-Total across the reactor as of Batch 3.4: **130 tests, all passing.**
+Total across the reactor as of Batch 4.3: **168 tests, all passing.**
 
 ## Prerequisites
 
@@ -92,12 +94,12 @@ is running, then confirm the Testcontainers version in `backend/pom.xml`.
 
 ### Docker memory
 
-The `auth-service` integration tests start one Postgres container and one
-Redis container per test class, four test classes in total. Docker Desktop
-default memory (3.77 GiB on a fresh install) can be tight. If integration
-tests fail with `Container startup failed` or the JVM dies during the run,
-increase Docker Desktop's memory allocation to at least 6 GiB via
-**Settings → Resources → Advanced → Memory**.
+The `auth-service` and `election-service` integration tests start one
+Postgres container per test class, four and three classes respectively.
+Docker Desktop default memory (3.77 GiB on a fresh install) can be tight.
+If integration tests fail with `Container startup failed` or the JVM dies
+during the run, increase Docker Desktop's memory allocation to at least
+6 GiB via **Settings → Resources → Advanced → Memory**.
 
 ## Building and testing
 
@@ -106,12 +108,13 @@ From `backend/`:
     mvn -q -DskipTests clean install
     mvn test
 
-Expected at the end of Batch 3.4 (with Docker running):
+Expected at the end of Batch 4.3 (with Docker running):
 
     votingapp-common    Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
     identity-service    Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
     auth-service        Tests run: 96, Failures: 0, Errors: 0, Skipped: 0
-    Total               130 tests, all passing
+    election-service    Tests run: 38, Failures: 0, Errors: 0, Skipped: 0
+    Total               168 tests, all passing
 
 Tests marked with Testcontainers will fail if Docker is not running. That
 is intentional — they verify Flyway migrations, JPA mappings, and Redis
@@ -138,7 +141,8 @@ Expected output from `docker compose ps`:
 
 The first time the Postgres container is created,
 `postgres-init/01-create-databases.sql` runs and provisions per-service
-databases (`identity`, `auth`). To reset everything:
+databases (`identity`, `auth`, `election`, `candidate`). To reset
+everything:
 
     docker compose down -v
     docker compose up -d
@@ -154,6 +158,7 @@ databases (`identity`, `auth`). To reset everything:
 
     docker exec -it voting-postgres psql -U voting -d identity
     docker exec -it voting-postgres psql -U voting -d auth
+    docker exec -it voting-postgres psql -U voting -d election
 
 ### Connect to Redis
 
@@ -303,12 +308,114 @@ Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`,
 - **`JWT_SIGNING_KEY` blank** → on startup, `JwtService` logs a loud WARN
   and generates an ephemeral random secret. All tokens become invalid on
   restart. Acceptable for dev; never for production.
-- **`AUTH_DEV_LOG_OTP=false`** → OTP plaintext is not returned or logged.
+- **`AUTH_DEV_LOG_OTP=false`** — OTP plaintext is not returned or logged.
   This is the production-safe default. When testing the OTP flow manually
   without an email server, set `AUTH_DEV_LOG_OTP=true` for the dev profile.
-- **`app.recovery.cooling-off`** → duration between `confirmBiometric` and
+- **`app.recovery.cooling-off`** — duration between `confirmBiometric` and
   `completeRecovery` in the account recovery flow. Default `PT24H`
   (24 hours). For faster manual testing, override in the `dev` profile.
+
+## Running `election-service` locally
+
+Prerequisites: PostgreSQL is running, Docker Desktop is healthy.
+
+### From IntelliJ
+
+1. Open `backend/election-service/src/main/java/com/votingapp/election/ElectionServiceApplication.java`.
+2. Right-click → **Run 'ElectionServiceApplication'**.
+3. Set **Active profiles** to `dev` in the run configuration.
+4. Re-run.
+
+### From the terminal
+
+    cd backend
+    mvn -pl election-service spring-boot:run -Dspring-boot.run.profiles=dev
+
+### What the dev profile does
+
+- Enables Swagger UI on `http://localhost:8084/swagger-ui/index.html`.
+- Raises log levels to `DEBUG` for `com.votingapp` and `org.hibernate.SQL`.
+
+### Available endpoints (Batch 4.3)
+
+Election cycles:
+- `POST /elections` (SUPER_ADMIN)
+- `GET /elections` (any authenticated user, optional `?status=` filter)
+- `GET /elections/{id}` (any authenticated user)
+- `POST /elections/{id}/force-close` (SUPER_ADMIN, reason required)
+
+Offices:
+- `POST /offices` (SUPER_ADMIN)
+- `GET /offices?electionCycleId=...` (any authenticated user)
+- `GET /offices?jurisdictionLevel=...&jurisdictionValue=...` (any authenticated user)
+
+Parties:
+- `POST /parties` (SUPER_ADMIN)
+- `GET /parties` (any authenticated user)
+
+### Authentication model (development)
+
+`election-service` does **not** validate JWTs. It trusts two HTTP headers
+that, in production, are set by the API Gateway:
+
+- `X-User-Id` — UUID of the authenticated user
+- `X-User-Role` — `SUPER_ADMIN`, `ADMIN`, or `VOTER`
+
+**This is a deliberate design choice.** The API Gateway (Batch 9) will:
+
+1. Validate the JWT with `auth-service`'s public key
+2. Strip any inbound `X-User-*` headers supplied by clients
+3. Set the authenticated `X-User-*` headers based on the JWT's claims
+4. Forward the request to the downstream service
+
+**Until Batch 9 deploys the gateway, election-service must not be exposed
+to the public internet.** In development, any client can forge the headers
+and be authenticated.
+
+### Verify (Batch 4.3)
+
+    curl http://localhost:8084/actuator/health
+    # {"status":"UP"}
+
+Open Swagger UI at `http://localhost:8084/swagger-ui/index.html`. To
+authenticate against it, use Swagger's "Authorize" button and supply the
+`X-User-Id` and `X-User-Role` headers manually. Example for SUPER_ADMIN:
+
+    X-User-Id: 00000000-0000-0000-0000-000000000001
+    X-User-Role: SUPER_ADMIN
+
+Or use `curl` directly:
+
+    curl -X POST http://localhost:8084/elections \
+      -H "Content-Type: application/json" \
+      -H "X-User-Id: 00000000-0000-0000-0000-000000000001" \
+      -H "X-User-Role: SUPER_ADMIN" \
+      -d '{"year":2027,"startDateTime":"2027-06-01T00:00:00Z","endDateTime":"2027-06-15T00:00:00Z"}'
+
+Expected: `201 Created` with a JSON body containing the cycle `id`,
+`status: SCHEDULED`, and the timestamps.
+
+### Configuration
+
+`election-service` reads environment variables with sensible defaults
+(defined in `src/main/resources/application.yml`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ELECTION_PORT` | `8084` | HTTP port |
+| `ELECTION_DB_URL` | `jdbc:postgresql://localhost:5432/election` | JDBC URL |
+| `ELECTION_DB_USER` | `voting` | Database user |
+| `ELECTION_DB_PASSWORD` | `voting` | Database password |
+
+### Behavior of key settings
+
+- **`ElectionCloseJob`** — runs every 60 seconds. Transitions cycles from
+  `SCHEDULED` to `ACTIVE` when start time passes, and from `ACTIVE` to
+  `CLOSED` when end time passes. Runs via atomic SQL UPDATE, so multi-instance
+  deployments are safe.
+- **Force-close** requires a reason and records `closedAt`, `closedBy`,
+  `closeReason`, `closureKind=FORCED`. Scheduled close records
+  `closureKind=SCHEDULED` with no closer.
 
 ## Development conventions
 
@@ -336,10 +443,7 @@ Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`,
   processor discovery and can break the test compiler classpath.
 - **Test files must end in `Test`, not `IT`.** Surefire only discovers
   `*Test`, `Test*`, `*Tests`, `*TestCase`. Files ending in `IT` are for
-  the Failsafe plugin (used at `mvn verify`), which we do not use. This
-  is why we renamed `AdminAssignmentRepositoryIT` to
-  `AdminAssignmentRepositoryTest` and the four auth-service integration
-  test classes similarly.
+  the Failsafe plugin (used at `mvn verify`), which we do not use.
 - **Testcontainers for integration tests.** Each test class that needs a
   database or Redis starts its own container. Tests are independent and
   safe to run in parallel.
@@ -347,9 +451,7 @@ Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`,
   `TestRestTemplate` and JDK's `HttpURLConnection`, a 401 response after
   a streamed body throws `ResourceAccessException: cannot retry due to
   server authentication, in streaming mode`. `MockMvc` runs requests
-  through the real MVC stack in-process without an actual HTTP client,
-  avoiding this. All four auth-service integration test classes use
-  `MockMvc` with `@AutoConfigureMockMvc`.
+  through the real MVC stack in-process without an actual HTTP client.
 - **Every service that injects `SecureRandom` or `Clock` must declare the
   corresponding `@Bean` in its `@SpringBootApplication` class.** Spring
   does not auto-provide these.
@@ -362,11 +464,23 @@ Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`,
   silent undefined behavior at runtime. `IllegalStateException` is
   handled by `AuthExceptionHandler` in `auth-service` (with message-based
   branching for permission failures → 403 vs conflicts → 409) and is
-  deliberately absent from `GlobalExceptionHandler`.
+  deliberately absent from `GlobalExceptionHandler`. In `election-service`,
+  `IllegalStateException` is handled once in `GlobalExceptionHandler`
+  (returns 409), and `AccessDeniedException` is handled there as well
+  (returns 403).
 - **Lazy-loaded JPA associations accessed outside a transaction throw
   `LazyInitializationException`.** Use `JOIN FETCH` in the repository
   query when a service method's return value is mapped to a DTO outside
   the service's `@Transactional` scope.
+- **Cross-service references use UUIDs, not foreign keys.** `closed_by`
+  in `election_cycle` stores a `user_account.id` from `auth-service`, but
+  there is no database-level foreign key. Cross-service FKs would defeat
+  independent service ownership. The API Gateway and candidate-service
+  validate references at the application layer where required.
+- **Downstream services trust `X-User-*` headers set by the gateway.**
+  Do not parse JWTs in `election-service`, `candidate-service`, or any
+  downstream service. Only the API Gateway validates tokens. This pattern
+  is enforced by design; deviating breaks the security model.
 
 ## Security posture
 
@@ -398,6 +512,11 @@ Expected: one row with `login_id=superadmin`, `role=SUPER_ADMIN`,
 - The internal `/identity/verify` endpoint that Voter Service will call
   (added in Batch 5) must not be exposed through the API Gateway and must
   be protected by service-to-service authentication.
+- **Downstream services do not validate JWTs.** `election-service` trusts
+  `X-User-Id` and `X-User-Role` headers. In production, the API Gateway
+  validates the JWT, strips any inbound `X-User-*` headers supplied by
+  clients, and sets fresh values from the JWT claims. Before Batch 9,
+  downstream services must not be reachable from the public internet.
 
 Full threat model: `docs/security-threat-model.md` (added in Batch 11).
 
@@ -410,7 +529,8 @@ in Batch 11. Until then, refer to:
 - `docs/architecture-overview.md` (planned)
 - `docs/architecture-decisions.md` (planned — ADRs recording every
   non-obvious decision, including the age-gate change, vote unlinkability,
-  and recovery biometric verification deferral)
+  recovery biometric verification deferral, and the gateway-header trust
+  model)
 - `docs/security-threat-model.md` (planned)
 - `docs/voting-integrity-limitations.md` (planned — everything this system
   does **not** claim to do)
