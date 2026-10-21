@@ -1,0 +1,79 @@
+package com.votingapp.tally.config;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.votingapp.common.dto.ApiErrorResponse;
+import com.votingapp.tally.security.GatewayHeaderAuthFilter;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.util.Map;
+
+/**
+ * Security configuration for tally-service.
+ *
+ * Endpoint rules:
+ *   - Public: actuator, swagger
+ *   - GET /tally/{officeId}: any authenticated user (per D7=A — public aggregate)
+ *   - GET /tally/{officeId}/export: any authenticated user (public transparency)
+ *
+ * Per-ADMIN scope enforcement is deferred to Batch 9 (same as voter-service
+ * stats). Aggregate tally results are considered public information, like
+ * any electoral result dashboard.
+ */
+@Configuration
+@EnableMethodSecurity
+public class SecurityConfig {
+
+    private final GatewayHeaderAuthFilter authFilter;
+    private final ObjectMapper objectMapper;
+
+    public SecurityConfig(GatewayHeaderAuthFilter authFilter, ObjectMapper objectMapper) {
+        this.authFilter = authFilter;
+        this.objectMapper = objectMapper;
+    }
+
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        http
+                .csrf(csrf -> csrf.disable())
+                .cors(cors -> cors.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+
+                        .requestMatchers(HttpMethod.GET, "/tally/**").authenticated()
+
+                        .anyRequest().authenticated()
+                )
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((req, res, e) -> writeProblem(res,
+                                401, "Unauthorized", "Authentication required", req.getRequestURI()))
+                        .accessDeniedHandler((req, res, e) -> writeProblem(res,
+                                403, "Forbidden", "Insufficient permission", req.getRequestURI()))
+                )
+                .addFilterBefore(authFilter, UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    private void writeProblem(HttpServletResponse res, int status, String title,
+                              String detail, String path) throws IOException {
+        ApiErrorResponse body = new ApiErrorResponse(
+                "about:blank", title, status, detail, path, Instant.now(), null, Map.of());
+        res.setStatus(status);
+        res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        res.setCharacterEncoding("UTF-8");
+        res.getWriter().write(objectMapper.writeValueAsString(body));
+    }
+}

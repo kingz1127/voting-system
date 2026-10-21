@@ -42,6 +42,7 @@
         <module>candidate-service</module>
         <module>voter-service</module>
         <module>ballot-service</module>
+        <module>tally-service</module>
     </modules>
 
     <dependencyManagement>

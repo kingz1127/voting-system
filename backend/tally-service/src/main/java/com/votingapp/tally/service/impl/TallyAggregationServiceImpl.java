@@ -1,0 +1,153 @@
+package com.votingapp.tally.service.impl;
+
+import com.votingapp.common.events.VoteCastEvent;
+import com.votingapp.tally.entity.ProcessedBallot;
+import com.votingapp.tally.entity.TallyEntry;
+import com.votingapp.tally.repository.ProcessedBallotRepository;
+import com.votingapp.tally.repository.TallyEntryRepository;
+import com.votingapp.tally.service.HashChainService;
+import com.votingapp.tally.service.TallyAggregationService;
+import com.votingapp.tally.service.VoteDecryptionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class TallyAggregationServiceImpl implements TallyAggregationService {
+
+    private static final Logger log = LoggerFactory.getLogger(TallyAggregationServiceImpl.class);
+
+    private final TallyEntryRepository tallyRepo;
+    private final ProcessedBallotRepository processedRepo;
+    private final VoteDecryptionService decryption;
+    private final HashChainService hashChain;
+    private final Clock clock;
+
+    public TallyAggregationServiceImpl(TallyEntryRepository tallyRepo,
+                                       ProcessedBallotRepository processedRepo,
+                                       VoteDecryptionService decryption,
+                                       HashChainService hashChain,
+                                       Clock clock) {
+        this.tallyRepo = tallyRepo;
+        this.processedRepo = processedRepo;
+        this.decryption = decryption;
+        this.hashChain = hashChain;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional
+    public boolean processVote(VoteCastEvent event) {
+        UUID ballotToken = event.ballotToken();
+
+        // 1. Idempotency check
+        if (processedRepo.existsByBallotToken(ballotToken)) {
+            log.debug("Duplicate ballot_token ignored: {}", ballotToken);
+            return false;
+        }
+
+        // 2. Decrypt the choice (may throw VoteDecryptionException)
+        UUID candidateId = decryption.decryptChoice(event.encryptedChoice());
+
+        // 3. Insert processed_ballots first. If it succeeds, we are the only one
+        //    counting this vote. If it fails with constraint violation, another
+        //    instance processed it first — treat as duplicate.
+        Instant now = Instant.now(clock);
+        try {
+            processedRepo.saveAndFlush(new ProcessedBallot(ballotToken, now));
+        } catch (DataIntegrityViolationException e) {
+            log.debug("Concurrent duplicate: {}", ballotToken);
+            return false;
+        }
+
+        // 4. Get previous chain entry for this (election_cycle, office)
+        Optional<TallyEntry> previous = tallyRepo
+                .findFirstByElectionCycleIdAndOfficeIdOrderBySequenceNumberDesc(
+                        event.electionCycleId(), event.officeId());
+
+        String previousHash;
+        long nextSequence;
+        long newCount;
+
+        if (previous.isPresent()) {
+            previousHash = previous.get().getCurrentHash();
+            nextSequence = previous.get().getSequenceNumber() + 1;
+            // Increment the candidate's count relative to previous entries for
+            // that candidate. We need the most recent entry for THIS candidate,
+            // not the last entry in the chain (which could be for another candidate).
+            newCount = computeCandidateCount(event.electionCycleId(), event.officeId(),
+                    candidateId) + 1;
+        } else {
+            previousHash = HashChainService.GENESIS_HASH;
+            nextSequence = 1;
+            newCount = 1;
+        }
+
+        // 5. Compute the new hash and insert the tally_entry
+        String currentHash = hashChain.computeHash(
+                event.electionCycleId(), event.officeId(), candidateId,
+                newCount, previousHash);
+
+        TallyEntry entry = new TallyEntry(
+                event.electionCycleId(), event.officeId(), candidateId,
+                newCount, previousHash, currentHash, nextSequence, now);
+        tallyRepo.saveAndFlush(entry);
+
+        log.debug("Vote counted: ballotToken={} candidate={} newCount={}",
+                ballotToken, candidateId, newCount);
+
+        return true;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TallySnapshot getTally(UUID electionCycleId, UUID officeId) {
+        List<TallyEntry> entries = tallyRepo.findByElectionCycleIdAndOfficeId(
+                electionCycleId, officeId);
+
+        // Take the latest entry per candidate
+        Map<UUID, TallyEntry> latestByCandidate = new HashMap<>();
+        for (TallyEntry entry : entries) {
+            TallyEntry current = latestByCandidate.get(entry.getCandidateId());
+            if (current == null || entry.getSequenceNumber() > current.getSequenceNumber()) {
+                latestByCandidate.put(entry.getCandidateId(), entry);
+            }
+        }
+
+        List<CandidateTally> candidates = latestByCandidate.values().stream()
+                .map(e -> new CandidateTally(e.getCandidateId(), e.getAggregateCount()))
+                .sorted((a, b) -> Long.compare(b.count(), a.count())) // descending by count
+                .toList();
+
+        return new TallySnapshot(electionCycleId, officeId, candidates);
+    }
+
+    /**
+     * Find the most recent entry for a specific candidate, in a specific
+     * (election_cycle, office), and return its aggregate_count. Returns 0
+     * if the candidate has no prior entry.
+     *
+     * Note: this queries the tally_entry table filtered by candidate. For
+     * elections with many entries per chain, this is O(chain length). We
+     * accept this for the current scale; optimization (e.g., a
+     * candidate_latest table) is a future concern.
+     */
+    private long computeCandidateCount(UUID electionCycleId, UUID officeId, UUID candidateId) {
+        return tallyRepo.findByElectionCycleIdAndOfficeId(electionCycleId, officeId)
+                .stream()
+                .filter(e -> e.getCandidateId().equals(candidateId))
+                .mapToLong(TallyEntry::getAggregateCount)
+                .max()
+                .orElse(0L);
+    }
+}

@@ -21,11 +21,13 @@ import java.util.UUID;
  *   - This event MUST NOT be consumed by Notification or Audit Service.
  *
  * Schema history:
- *   v1 — initial definition.
+ *   v1 — initial definition. Field was named `electionId`.
+ *   v2 — renamed `electionId` to `electionCycleId` to match the domain
+ *        model in ElectionCycle, Office, Vote, TallyEntry.
  */
 public record VoteCastEvent(
         UUID ballotToken,
-        UUID electionId,
+        UUID electionCycleId,
         UUID officeId,
         String encryptedChoice,
         Instant castAt
@@ -33,7 +35,7 @@ public record VoteCastEvent(
 
     public VoteCastEvent {
         Objects.requireNonNull(ballotToken, "ballotToken");
-        Objects.requireNonNull(electionId, "electionId");
+        Objects.requireNonNull(electionCycleId, "electionCycleId");
         Objects.requireNonNull(officeId, "officeId");
         Objects.requireNonNull(encryptedChoice, "encryptedChoice");
         Objects.requireNonNull(castAt, "castAt");
