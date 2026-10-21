@@ -104,7 +104,8 @@ public class VoteCastingServiceImpl implements VoteCastingService {
         String encryptedChoice = encryption.encrypt(candidateId);
 
         // 7. Insert vote (no voter identity in this row)
-        Vote vote = new Vote(electionCycleId, officeId, candidateId,
+        // 7. Insert vote (no voter identity, no plaintext candidate choice)
+        Vote vote = new Vote(electionCycleId, officeId,
                 ballotToken, encryptedChoice, now);
         voteRepo.save(vote);
 

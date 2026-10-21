@@ -16,16 +16,16 @@ import java.util.UUID;
  * A cast vote. Never linked to a voter in any way.
  *
  * The `ballotToken` is random and unrelated to the voter's identity. It is
- * used as an idempotency key by the tally service (see D12). The tally
- * service never receives the voter_id — only the ballot_token and the
- * encrypted choice.
+ * used as an idempotency key by the tally service (see D12).
  *
- * The `encryptedChoice` field is AES-256-GCM-encrypted JSON of the
- * candidate_id. Whoever holds the AES key (ballot-service operator) can
- * decrypt; anyone with database-only access cannot.
+ * The `encryptedChoice` field is AES-256-GCM-encrypted data containing the
+ * candidate_id. Whoever holds the AES key can decrypt; anyone with
+ * database-only access cannot.
  *
- * DO NOT add a voter_id, user_id, or any identity field to this table.
- * A test (VoterUnlinkabilityTest) fails the build if you do.
+ * IMPORTANT: there is NO `candidate_id` field on this entity. The plaintext
+ * candidate choice is not stored anywhere on this row. If you are tempted
+ * to add one "for convenience" or "for indexing", you are breaking the
+ * encryption's purpose. The unlinkability test will fail.
  */
 @Entity
 @Table(
@@ -34,8 +34,7 @@ import java.util.UUID;
                 name = "uk_votes_ballot_token", columnNames = "ballot_token"),
         indexes = {
                 @Index(name = "idx_votes_election_office",
-                        columnList = "election_cycle_id, office_id"),
-                @Index(name = "idx_votes_candidate", columnList = "candidate_id")
+                        columnList = "election_cycle_id, office_id")
         }
 )
 public class Vote {
@@ -50,9 +49,6 @@ public class Vote {
 
     @Column(name = "office_id", nullable = false, updatable = false)
     private UUID officeId;
-
-    @Column(name = "candidate_id", nullable = false, updatable = false)
-    private UUID candidateId;
 
     /**
      * Random UUID, unrelated to voter identity. Used by tally-service as an
@@ -69,18 +65,16 @@ public class Vote {
 
     protected Vote() {}
 
-    public Vote(UUID electionCycleId, UUID officeId, UUID candidateId,
+    public Vote(UUID electionCycleId, UUID officeId,
                 UUID ballotToken, String encryptedChoice, Instant castAt) {
         if (electionCycleId == null) throw new IllegalArgumentException("electionCycleId is required");
         if (officeId == null) throw new IllegalArgumentException("officeId is required");
-        if (candidateId == null) throw new IllegalArgumentException("candidateId is required");
         if (ballotToken == null) throw new IllegalArgumentException("ballotToken is required");
         if (encryptedChoice == null || encryptedChoice.isBlank()) {
             throw new IllegalArgumentException("encryptedChoice is required");
         }
         this.electionCycleId = electionCycleId;
         this.officeId = officeId;
-        this.candidateId = candidateId;
         this.ballotToken = ballotToken;
         this.encryptedChoice = encryptedChoice;
         this.castAt = castAt;
@@ -91,7 +85,6 @@ public class Vote {
     public UUID getId() { return id; }
     public UUID getElectionCycleId() { return electionCycleId; }
     public UUID getOfficeId() { return officeId; }
-    public UUID getCandidateId() { return candidateId; }
     public UUID getBallotToken() { return ballotToken; }
     public String getEncryptedChoice() { return encryptedChoice; }
     public Instant getCastAt() { return castAt; }
