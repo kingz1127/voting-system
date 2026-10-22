@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: live-results-service
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 2000ms
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: live-results-service
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      auto-offset-reset: latest
+      enable-auto-commit: false
+      properties:
+        spring.json.trusted.packages: "com.votingapp.common.events"
+    listener:
+      ack-mode: manual_immediate
+
+server:
+  port: ${LIVE_RESULTS_PORT:8089}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+app:
+  live-results:
+    # Aggregate results are only broadcast publicly when the election is
+    # CLOSED. This is the "results_visibility" policy from the source doc.
+    # During open elections, only turnout is broadcast.
+    results-visible-before-close: ${LIVE_RESULTS_VISIBLE_BEFORE_CLOSE:false}
+
+logging:
+  level:
+    root: INFO
+    com.votingapp: INFO
+    org.apache.kafka: WARN
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.votingapp: DEBUG

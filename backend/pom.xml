@@ -43,6 +43,7 @@
         <module>voter-service</module>
         <module>ballot-service</module>
         <module>tally-service</module>
+        <module>live-results-service</module>
     </modules>
 
     <dependencyManagement>
