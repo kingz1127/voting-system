@@ -44,6 +44,8 @@
         <module>ballot-service</module>
         <module>tally-service</module>
         <module>live-results-service</module>
+        <module>notification-service</module>
+        <module>audit-service</module>
     </modules>
 
     <dependencyManagement>

@@ -12,5 +12,5 @@ CREATE DATABASE candidate;
 CREATE DATABASE voter;
 CREATE DATABASE ballot;
 CREATE DATABASE tally;
--- CREATE DATABASE notification;
+CREATE DATABASE notification;
 -- CREATE DATABASE audit;

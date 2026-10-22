@@ -67,9 +67,14 @@ public class TallyAggregationServiceImpl implements TallyAggregationService {
         UUID candidateId = decryption.decryptChoice(event.encryptedChoice());
 
         Instant now = Instant.now(clock);
-        try {
-            processedRepo.saveAndFlush(new ProcessedBallot(ballotToken, now));
-        } catch (DataIntegrityViolationException e) {
+
+        // Atomic idempotency check: INSERT ... ON CONFLICT DO NOTHING.
+        // Returns 1 if we inserted the row (we "won" the race), 0 if the
+        // row already existed (someone else won). This is the only safe
+        // way to enforce at-most-once processing when multiple threads or
+        // multiple service instances consume the same Kafka event.
+        int inserted = processedRepo.insertIfNotExists(ballotToken, now);
+        if (inserted == 0) {
             log.debug("Concurrent duplicate: {}", ballotToken);
             return false;
         }
