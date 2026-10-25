@@ -4,6 +4,7 @@ import com.votingapp.ballot.client.ElectionServiceClient;
 import com.votingapp.ballot.client.VoterServiceClient;
 import com.votingapp.ballot.service.VoteCastingService;
 import com.votingapp.common.dto.ApiErrorResponse;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,17 +31,20 @@ import java.util.Map;
  * it, the catch-all Exception handler would mask 4xx statuses from
  * controllers that throw ResponseStatusException.
  */
+@Hidden
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @Hidden
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException ex,
                                                                   HttpServletRequest req) {
         return build(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage(), req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalState(IllegalStateException ex,
                                                                HttpServletRequest req) {
@@ -48,6 +52,7 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, "Conflict", ex.getMessage(), req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiErrorResponse> handleAccessDenied(AccessDeniedException ex,
                                                                HttpServletRequest req) {
@@ -55,6 +60,7 @@ public class GlobalExceptionHandler {
                 "You do not have permission to perform this operation", req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiErrorResponse> handleResponseStatus(ResponseStatusException ex,
                                                                  HttpServletRequest req) {
@@ -64,6 +70,7 @@ public class GlobalExceptionHandler {
         return build(status, title, detail, req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(VoterServiceClient.VoterServiceUnavailableException.class)
     public ResponseEntity<ApiErrorResponse> handleVoterUnavailable(
             VoterServiceClient.VoterServiceUnavailableException ex,
@@ -74,6 +81,7 @@ public class GlobalExceptionHandler {
                 req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(ElectionServiceClient.ElectionServiceUnavailableException.class)
     public ResponseEntity<ApiErrorResponse> handleElectionUnavailable(
             ElectionServiceClient.ElectionServiceUnavailableException ex,
@@ -84,6 +92,7 @@ public class GlobalExceptionHandler {
                 req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(VoteCastingService.AlreadyVotedException.class)
     public ResponseEntity<ApiErrorResponse> handleAlreadyVoted(
             VoteCastingService.AlreadyVotedException ex,
@@ -91,6 +100,7 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, "Already voted", ex.getMessage(), req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(VoteCastingService.NotEligibleException.class)
     public ResponseEntity<ApiErrorResponse> handleNotEligible(
             VoteCastingService.NotEligibleException ex,
@@ -98,6 +108,7 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, "Not eligible", ex.getMessage(), req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleValidation(MethodArgumentNotValidException ex,
                                                              HttpServletRequest req) {
@@ -108,6 +119,7 @@ public class GlobalExceptionHandler {
                 "One or more fields are invalid", req, errors);
     }
 
+    @Hidden
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ApiErrorResponse> handleMissingParam(MissingServletRequestParameterException ex,
                                                                HttpServletRequest req) {
@@ -115,6 +127,7 @@ public class GlobalExceptionHandler {
                 "Required parameter '" + ex.getParameterName() + "' is missing", req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadable(HttpMessageNotReadableException ex,
                                                              HttpServletRequest req) {
@@ -123,6 +136,7 @@ public class GlobalExceptionHandler {
                 req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ApiErrorResponse> handleUnsupported(HttpMediaTypeNotSupportedException ex,
                                                               HttpServletRequest req) {
@@ -130,6 +144,7 @@ public class GlobalExceptionHandler {
                 "The request Content-Type is not accepted. Use application/json.", req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiErrorResponse> handleMethod(HttpRequestMethodNotSupportedException ex,
                                                          HttpServletRequest req) {
@@ -137,6 +152,7 @@ public class GlobalExceptionHandler {
                 "This HTTP method is not supported by the requested endpoint", req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleGeneric(Exception ex,
                                                           HttpServletRequest req) {

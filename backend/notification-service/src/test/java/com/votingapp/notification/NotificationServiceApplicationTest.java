@@ -23,7 +23,7 @@ class NotificationServiceApplicationTest {
 
     @Container
     static final KafkaContainer kafka =
-            new KafkaContainer(DockerImageName.parse("apache/kafka:3.8.0"));
+            new KafkaContainer(DockerImageName.parse("apache/kafka:3.9.0"));
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {

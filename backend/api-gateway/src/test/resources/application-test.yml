@@ -1,0 +1,56 @@
+spring:
+  cloud:
+    gateway:
+      routes:
+        # Mock routes pointing at the test's MockWebServer. The test sets
+        # the URI dynamically via @DynamicPropertySource, so these are
+        # placeholders that get overridden.
+        - id: identity-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/identity/**
+        - id: auth-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/auth/**, /admin/**
+        - id: election-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/elections/**, /offices/**, /parties/**
+        - id: candidate-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/candidates/**
+        - id: voter-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/voters/**
+        - id: ballot-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/ballot/**, /votes/**
+        - id: tally-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/tally/**
+        - id: live-results-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/live-results/**
+        - id: audit-service
+          uri: ${mock.downstream.url}
+          predicates:
+            - Path=/audit/**
+
+app:
+  jwt:
+    secret: ${JWT_SIGNING_KEY}
+    issuer: votingapp-auth
+  rate-limit:
+    anonymous-per-ip-per-minute: 60
+    authenticated-per-user-per-minute: 120
+    login-per-ip-per-minute: 10
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO

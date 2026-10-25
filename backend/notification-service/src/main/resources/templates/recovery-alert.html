@@ -1,0 +1,29 @@
+<!-- subject: Account recovery requested -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="${appName}">Nigerian Voting System</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.5; color: #222; max-width: 600px; margin: 0 auto; padding: 24px;">
+<h2 style="color: #cc6600;" th:text="${appName}">Nigerian Voting System</h2>
+<p>Hello,</p>
+<p><strong>An account recovery was requested for your account.</strong></p>
+<p th:if="${requestedAt}">Requested at: <span th:text="${requestedAt}">2027-01-01 00:00 UTC</span></p>
+<p th:if="${recoveryId}">Reference: <span th:text="${recoveryId}">a1b2c3d4</span></p>
+<p>If this was you, no action is needed — you will receive a separate email with a code to continue the recovery process.</p>
+<p><strong>If this was not you:</strong></p>
+<ul>
+    <li>Log in to your account immediately and change your password.</li>
+    <li>Contact support so we can cancel the recovery.</li>
+</ul>
+<p>Recovery will not complete for at least <strong th:text="${coolingOffHours}">24</strong> hours, giving you time to cancel it.</p>
+<hr style="border: none; border-top: 1px solid #ddd; margin: 24px 0;">
+<p style="font-size: 12px; color: #666;">
+    If you need help, contact
+    <a th:href="'mailto:' + ${supportAddress}" th:text="${supportAddress}">support@example.com</a>.
+    This is a personal/demo project. It is not an official Nigerian election platform
+    and is not affiliated with INEC or NIMC.
+</p>
+</body>
+</html>

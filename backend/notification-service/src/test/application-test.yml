@@ -1,0 +1,7 @@
+app:
+  email:
+    provider: logging
+    from-address: noreply@test.local
+  kafka:
+    retry:
+      max-attempts: 1

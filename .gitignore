@@ -35,4 +35,5 @@ yarn-error.log*
 voting-app/android/app/build/
 voting-app/android/.gradle/
 voting-app/ios/Pods/
-voting-app/ios/build/
+voting-app/ios/build/*.tar
+backend/k8s/02-secret.yaml

@@ -2,6 +2,7 @@ package com.votingapp.auth.exception;
 
 import com.votingapp.auth.security.JwtValidationException;
 import com.votingapp.common.dto.ApiErrorResponse;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,21 +19,25 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
+@Hidden
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @Hidden
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest req) {
         return build(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage(), req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(JwtValidationException.class)
     public ResponseEntity<ApiErrorResponse> handleJwt(JwtValidationException ex, HttpServletRequest req) {
         return build(HttpStatus.UNAUTHORIZED, "Unauthorized", "Authentication failed", req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest req) {
         Map<String, String> errors = new HashMap<>();
@@ -42,24 +47,28 @@ public class GlobalExceptionHandler {
                 "One or more fields are invalid", req, errors);
     }
 
+    @Hidden
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadable(HttpMessageNotReadableException ex, HttpServletRequest req) {
         return build(HttpStatus.BAD_REQUEST, "Malformed request body",
                 "The request body could not be parsed as JSON matching the expected schema", req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ApiErrorResponse> handleUnsupported(HttpMediaTypeNotSupportedException ex, HttpServletRequest req) {
         return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type",
                 "The request Content-Type is not accepted. Use application/json.", req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiErrorResponse> handleMethod(HttpRequestMethodNotSupportedException ex, HttpServletRequest req) {
         return build(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed",
                 "This HTTP method is not supported by the requested endpoint", req, Map.of());
     }
 
+    @Hidden
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleGeneric(Exception ex, HttpServletRequest req) {
         String correlationId = req.getHeader("X-Correlation-Id");

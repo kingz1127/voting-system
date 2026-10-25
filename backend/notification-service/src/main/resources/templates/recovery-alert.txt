@@ -1,0 +1,22 @@
+Account recovery requested
+
+Hello,
+
+An account recovery was requested for your account.
+[[${#strings.isEmpty(requestedAt)} ? '' : 'Requested at: ' + requestedAt]]
+[[${#strings.isEmpty(recoveryId)} ? '' : 'Reference: ' + recoveryId]]
+
+If this was you, no action is needed — you will receive a separate email with
+a code to continue the recovery process.
+
+If this was NOT you:
+  - Log in to your account immediately and change your password.
+  - Contact support so we can cancel the recovery.
+
+Recovery will not complete for at least [[${coolingOffHours}]] hours, giving
+you time to cancel it.
+
+--
+Need help? Contact [[${supportAddress}]].
+This is a personal/demo project. It is not an official Nigerian election
+platform and is not affiliated with INEC or NIMC.

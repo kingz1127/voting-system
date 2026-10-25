@@ -1,0 +1,18 @@
+Your Voter ID
+
+Hello [[${fullName}]],
+
+Your voter registration has been approved. Your Voter ID is:
+
+    [[${voterId}]]
+
+You will use this Voter ID (together with your password) to log in on
+election day.
+
+Please set your permanent password on first login. You will also be asked to
+enrol device biometrics (fingerprint or Face ID) the first time you log in.
+
+--
+This is a personal/demo project. It is not an official Nigerian election
+platform and is not affiliated with INEC or NIMC.
+Need help? Contact [[${supportAddress}]].

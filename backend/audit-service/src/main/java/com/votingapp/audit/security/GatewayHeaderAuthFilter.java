@@ -31,6 +31,12 @@ public class GatewayHeaderAuthFilter extends OncePerRequestFilter {
                                     @NonNull FilterChain filterChain)
             throws ServletException, IOException {
 
+        String path = request.getRequestURI();
+        if (path.startsWith("/v3/api-docs") || path.startsWith("/swagger-ui")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         String userIdHeader = request.getHeader(HDR_USER_ID);
         String roleHeader = request.getHeader(HDR_USER_ROLE);
 

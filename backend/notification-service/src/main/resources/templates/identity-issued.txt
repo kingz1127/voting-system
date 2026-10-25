@@ -1,0 +1,21 @@
+Your App Identity Number
+
+Hello [[${fullName}]],
+
+Your App Identity Number has been issued:
+
+    [[${appIdentityNumber}]]
+
+Keep this number safe. You will need it when you register to vote.
+
+Next step: confirm your email address by visiting:
+    [[${verificationUrl}]]
+
+The link expires in [[${expiryHours}]] hours.
+
+--
+IMPORTANT: The App Identity Number is NOT a Nigerian National Identification
+Number (NIN). It is issued by this application only and has no legal standing.
+This is a personal/demo project, not affiliated with INEC or NIMC.
+
+Need help? Contact [[${supportAddress}]].

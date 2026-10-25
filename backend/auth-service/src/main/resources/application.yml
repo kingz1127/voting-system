@@ -64,6 +64,7 @@ springdoc:
     enabled: false
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
+  packages-to-scan: com.votingapp.auth.controller
 
 app:
   jwt:
@@ -98,6 +99,7 @@ springdoc:
   swagger-ui:
     enabled: true
     path: /swagger-ui.html
+  packages-to-scan: com.votingapp.auth.controller
 
 logging:
   level:

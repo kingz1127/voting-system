@@ -12,9 +12,20 @@ import org.springframework.stereotype.Component;
 /**
  * Consumes `notification.requested` events only.
  *
- * THIS SERVICE MUST NEVER SUBSCRIBE TO vote.cast OR tally.updated.
+ * <p>THIS SERVICE MUST NEVER SUBSCRIBE TO vote.cast OR tally.updated.
  * A test (TopicSubscriptionTest) fails the build if such a subscription
  * is added.
+ *
+ * <p>Ack policy:
+ * <ul>
+ *   <li>Successful dispatch → ack.</li>
+ *   <li>Permanent failure → ack (retry will never help; the log row is the
+ *       record that delivery failed).</li>
+ *   <li>Transient failure → do not ack; Kafka redelivers.</li>
+ * </ul>
+ *
+ * <p>The dispatcher implements idempotency (see NotificationDispatcherImpl),
+ * so a duplicate delivery is safe.
  */
 @Component
 public class NotificationEventConsumer {
@@ -36,9 +47,15 @@ public class NotificationEventConsumer {
             dispatcher.dispatch(event);
             ack.acknowledge();
         } catch (RuntimeException e) {
-            log.error("Unexpected failure processing notification {}: {}",
-                    event.requestId(), e.getMessage(), e);
-            // Do not ack — retry
+            // Dispatcher rethrew because failFast=true and the failure is
+            // transient. Do NOT ack; let Kafka redeliver.
+            //
+            // The dispatcher has already persisted the attempt into
+            // notification_log with status RETRY_SCHEDULED. On redelivery,
+            // the idempotency check will skip if the retry scheduler has
+            // already succeeded, or retry if it has not.
+            log.error("Transient failure processing notification {}; not acking: {}",
+                    event.requestId(), e.getMessage());
         }
     }
 }

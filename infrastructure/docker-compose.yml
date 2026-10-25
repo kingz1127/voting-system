@@ -1,23 +1,16 @@
-# Local development infrastructure for the Nigerian Political Voting System.
+# Local development infrastructure.
 #
-# Starts PostgreSQL, Redis, and Kafka.
-# Backend services themselves run on the host (via Maven or IntelliJ),
-# not inside Docker, during local development.
+# This file starts PostgreSQL, Redis, and Kafka only.
+# The twelve backend services are added in sub-batches 10.2, 10.3, and 10.4.
 #
-# Kafka runs in KRaft mode (no Zookeeper). It uses the standard Apache Kafka
-# image. Listener configuration is critical:
-#   - PLAINTEXT://localhost:9092 is advertised for clients on the host
-#     (i.e. the services running via Maven).
-#   - PLAINTEXT://kafka:29092 is advertised for clients inside Docker
-#     (used if we later add containerized producers/consumers).
+# Usage (from infrastructure/):
+#   docker compose up -d                    # start postgres, redis, kafka
+#   docker compose ps                       # verify all healthy
+#   docker compose down                     # stop, keep data
+#   docker compose down -v                  # stop, delete data
 #
-# The bootstrap server from the host is localhost:9092.
-#
-# Usage:
-#   cd infrastructure
-#   docker compose up -d
-#   docker compose ps
-#   docker compose logs kafka
+# Usage (from repo root, after services are added in 10.2-10.4):
+#   docker compose -f infrastructure/docker-compose.yml up -d
 
 name: nigerian-voting-system
 

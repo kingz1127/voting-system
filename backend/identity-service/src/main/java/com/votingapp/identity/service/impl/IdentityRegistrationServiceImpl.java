@@ -4,6 +4,7 @@ import com.votingapp.identity.dto.IdentityRegistrationRequest;
 import com.votingapp.identity.dto.IdentityRegistrationResponse;
 import com.votingapp.identity.entity.IdentityRegistration;
 import com.votingapp.identity.repository.IdentityRegistrationRepository;
+import com.votingapp.identity.service.EmailVerificationService;
 import com.votingapp.identity.service.IdentityRegistrationService;
 import com.votingapp.identity.util.AgeValidator;
 import org.slf4j.Logger;
@@ -34,13 +35,15 @@ public class IdentityRegistrationServiceImpl implements IdentityRegistrationServ
     private final IdentityRegistrationRepository repository;
     private final SecureRandom secureRandom;
     private final Clock clock;
+    private final EmailVerificationService  emailVerificationService;
 
     public IdentityRegistrationServiceImpl(IdentityRegistrationRepository repository,
                                            SecureRandom secureRandom,
-                                           Clock clock) {
+                                           Clock clock, EmailVerificationService emailVerificationService) {
         this.repository = repository;
         this.secureRandom = secureRandom;
         this.clock = clock;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @Override
@@ -52,13 +55,19 @@ public class IdentityRegistrationServiceImpl implements IdentityRegistrationServ
             throw new IllegalArgumentException("Applicant does not meet the minimum voting age");
         }
 
-        Instant now = Instant.now(clock);
+        // Duplicate checks (application-level; also enforced by DB constraints).
+        String normalizedEmail = request.email().trim().toLowerCase();
+        if (repository.existsByEmail(normalizedEmail)) {
+            throw new IllegalArgumentException(
+                    "A registration with this email already exists");
+        }
+        if (repository.existsByNormalizedNameAndDateOfBirth(
+                request.fullName().trim(), request.dateOfBirth())) {
+            throw new IllegalArgumentException(
+                    "A registration with this name and date of birth already exists");
+        }
 
-        // NOTE: duplicate detection (name + DOB + selfie) is NOT yet implemented.
-        // Tracked as IDENT-DUP-01. Until then, no duplicate screening happens.
-        // This is disclosed in the response contract by the absence of a
-        // duplicate flag, and in docs/voting-integrity-limitations.md once
-        // Batch 11 is written.
+        Instant now = Instant.now(clock);
 
         IdentityRegistration entity = new IdentityRegistration(
                 request.fullName().trim(),
@@ -66,20 +75,21 @@ public class IdentityRegistrationServiceImpl implements IdentityRegistrationServ
                 request.stateOfOrigin(),
                 request.lgaOfOrigin().trim(),
                 request.stateOfResidence(),
-                request.email().trim().toLowerCase(),
+                normalizedEmail,
                 request.selfieRef(),
                 now
         );
 
-        // Persist first so the row exists and the unique constraint is active,
-        // then allocate the App Identity Number on the same transaction.
-        // If the number collides with an existing one (vanishingly unlikely
-        // with 32^10, but possible), the repository lookup fails and we retry.
         IdentityRegistration saved = repository.saveAndFlush(entity);
 
         String identityNumber = allocateUniqueIdentityNumber();
         saved.issueIdentityNumber(identityNumber, Instant.now(clock));
         IdentityRegistration finalEntity = repository.saveAndFlush(saved);
+
+        // Issue the initial email verification OTP and publish the
+        // notification.requested event. This is inside the same transaction
+        // so that either both succeed or both roll back.
+        emailVerificationService.issueInitialOtp(finalEntity, correlationId);
 
         log.info("Identity issued: id={} correlationId={}", finalEntity.getId(), correlationId);
 

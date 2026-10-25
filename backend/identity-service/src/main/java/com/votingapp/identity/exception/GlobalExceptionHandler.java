@@ -35,13 +35,12 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException ex,
-                                                                  HttpServletRequest req) {
-        return build(HttpStatus.BAD_REQUEST,
-                "Invalid request",
-                ex.getMessage(),
-                req,
-                Map.of());
+    public ResponseEntity<ApiErrorResponse> handleIllegalArgument(
+            IllegalArgumentException ex, HttpServletRequest req) {
+        log.info("Domain validation error: {} path={}",
+                ex.getMessage(), req.getRequestURI());
+        return build(HttpStatus.BAD_REQUEST, "Invalid request",
+                "The request is invalid", req, Map.of());
     }
 
     @ExceptionHandler(IllegalStateException.class)
@@ -117,6 +116,48 @@ public class GlobalExceptionHandler {
                 "An unexpected error occurred",
                 req,
                 Map.of());
+    }
+
+    @ExceptionHandler(IdentityNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleIdentityNotFound(
+            IdentityNotFoundException ex, HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND, "Identity not found",
+                ex.getMessage(), req, Map.of());
+    }
+
+    @ExceptionHandler(IdentityNotPendingException.class)
+    public ResponseEntity<ApiErrorResponse> handleNotPending(
+            IdentityNotPendingException ex, HttpServletRequest req) {
+        return build(HttpStatus.CONFLICT, "Not pending verification",
+                ex.getMessage(), req, Map.of());
+    }
+
+    @ExceptionHandler(OtpExpiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleOtpExpired(
+            OtpExpiredException ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "Verification code expired",
+                ex.getMessage(), req, Map.of());
+    }
+
+    @ExceptionHandler(OtpInvalidException.class)
+    public ResponseEntity<ApiErrorResponse> handleOtpInvalid(
+            OtpInvalidException ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "Verification code incorrect",
+                ex.getMessage(), req, Map.of());
+    }
+
+    @ExceptionHandler(OtpAttemptsExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleOtpAttemptsExceeded(
+            OtpAttemptsExceededException ex, HttpServletRequest req) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts",
+                ex.getMessage(), req, Map.of());
+    }
+
+    @ExceptionHandler(ResendRateLimitExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleResendRateLimit(
+            ResendRateLimitExceededException ex, HttpServletRequest req) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, "Resend rate limit exceeded",
+                ex.getMessage(), req, Map.of());
     }
 
     private ResponseEntity<ApiErrorResponse> build(HttpStatus status,

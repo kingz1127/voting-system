@@ -1,0 +1,29 @@
+<!-- subject: Your App Identity Number -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="${appName}">Nigerian Voting System</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.5; color: #222; max-width: 600px; margin: 0 auto; padding: 24px;">
+<h2 style="color: #006633;" th:text="${appName}">Nigerian Voting System</h2>
+<p>Hello <span th:text="${fullName}">there</span>,</p>
+<p>Your App Identity Number has been issued:</p>
+<p style="font-size: 22px; font-weight: bold; letter-spacing: 2px; text-align: center; padding: 16px; background: #f4f4f4; border-radius: 6px; font-family: 'Courier New', monospace;"
+   th:text="${appIdentityNumber}">AIN-ABCDE12345</p>
+<p>Keep this number safe. You will need it when you register to vote.</p>
+<p>
+    Next step: confirm your email address by clicking
+    <a th:href="${verificationUrl}">this link</a>.
+    The link expires in <strong th:text="${expiryHours}">24</strong> hours.
+</p>
+<hr style="border: none; border-top: 1px solid #ddd; margin: 24px 0;">
+<p style="font-size: 12px; color: #666;">
+    <strong>Important:</strong> The App Identity Number is <em>not</em> a
+    Nigerian National Identification Number (NIN). It is issued by this
+    application only and has no legal standing. This is a personal/demo
+    project, not affiliated with INEC or NIMC.
+    Need help? Contact <a th:href="'mailto:' + ${supportAddress}" th:text="${supportAddress}">support@example.com</a>.
+</p>
+</body>
+</html>

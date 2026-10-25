@@ -91,6 +91,12 @@ public class IdentityRegistration {
     @Column(name = "version", nullable = false)
     private long version;
 
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(name = "email_verification_attempts", nullable = false)
+    private int emailVerificationAttempts = 0;
+
     /** Required by JPA. */
     protected IdentityRegistration() {
     }
@@ -110,7 +116,8 @@ public class IdentityRegistration {
         this.stateOfResidence = stateOfResidence;
         this.email = email;
         this.selfieRef = selfieRef;
-        this.status = IdentityStatus.ACTIVE;
+        this.status = IdentityStatus.PENDING_EMAIL_VERIFICATION;  // ← was ACTIVE
+        this.emailVerificationAttempts = 0;
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -131,6 +138,41 @@ public class IdentityRegistration {
         this.updatedAt = now;
     }
 
+    /**
+     * Marks the identity as email-verified. Idempotent only in the sense
+     * that a second call throws — the state machine forbids re-verifying.
+     *
+     * @throws IllegalStateException if the current status is not
+     *         PENDING_EMAIL_VERIFICATION or EMAIL_VERIFIED.
+     */
+    public void markEmailVerified(Instant now) {
+        if (this.status == IdentityStatus.EMAIL_VERIFIED) {
+            return;  // idempotent
+        }
+        if (this.status != IdentityStatus.PENDING_EMAIL_VERIFICATION) {
+            throw new IllegalStateException(
+                    "Cannot mark email verified from status " + this.status);
+        }
+        this.status = IdentityStatus.EMAIL_VERIFIED;
+        this.emailVerifiedAt = now;
+        this.updatedAt = now;
+    }
+
+    /**
+     * Records a failed verification attempt. Called from the service
+     * before throwing the invalid-OTP error, so the attempt count
+     * persists even if the exception handler commits nothing else.
+     */
+    public void recordFailedVerificationAttempt(Instant now) {
+        this.emailVerificationAttempts++;
+        this.updatedAt = now;
+    }
+
+    public void resetVerificationAttempts(Instant now) {
+        this.emailVerificationAttempts = 0;
+        this.updatedAt = now;
+    }
+
     // Getters
 
     public UUID getId() { return id; }
@@ -146,4 +188,6 @@ public class IdentityRegistration {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version; }
+    public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
+    public int getEmailVerificationAttempts() { return emailVerificationAttempts; }
 }

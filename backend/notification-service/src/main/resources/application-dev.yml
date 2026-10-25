@@ -1,0 +1,20 @@
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+app:
+  email:
+    # dev profile uses the log-only provider. No Brevo credentials needed.
+    # The SMTP provider is selected only in non-dev profiles.
+    provider: logging
+
+  # Kafka error-handler backoff disabled in dev so retries fail fast in tests.
+  # Production keeps the default (5 attempts with exponential backoff).
+  kafka:
+    retry:
+      max-attempts: 1
+
+logging:
+  level:
+    com.votingapp: DEBUG

@@ -58,9 +58,9 @@ management:
 
 springdoc:
   api-docs:
-    enabled: false
+    enabled: true
   swagger-ui:
-    enabled: false
+    enabled: true
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
 
@@ -100,6 +100,7 @@ springdoc:
   swagger-ui:
     enabled: true
     path: /swagger-ui.html
+  packages-to-scan: com.votingapp.ballot.controller
 
 logging:
   level:

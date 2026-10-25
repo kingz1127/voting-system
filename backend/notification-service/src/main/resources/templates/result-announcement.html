@@ -1,0 +1,27 @@
+<!-- subject: Election results published -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="${appName}">Nigerian Voting System</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.5; color: #222; max-width: 600px; margin: 0 auto; padding: 24px;">
+<h2 style="color: #006633;" th:text="${appName}">Nigerian Voting System</h2>
+<p>Hello,</p>
+<p>Election results are now available for:</p>
+<p><strong th:text="${electionName}">Election name</strong></p>
+<p style="text-align: center; padding: 16px;">
+    <a th:href="${resultsUrl}"
+       style="display: inline-block; padding: 12px 24px; background: #006633; color: white; text-decoration: none; border-radius: 4px; font-weight: bold;">
+        View live results
+    </a>
+</p>
+<p>Only aggregate counts are published. Individual votes are never disclosed.</p>
+<hr style="border: none; border-top: 1px solid #ddd; margin: 24px 0;">
+<p style="font-size: 12px; color: #666;">
+    This is a personal/demo project. It is not an official Nigerian election platform
+    and is not affiliated with INEC or NIMC.
+    Need help? Contact <a th:href="'mailto:' + ${supportAddress}" th:text="${supportAddress}">support@example.com</a>.
+</p>
+</body>
+</html>

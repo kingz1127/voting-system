@@ -42,6 +42,12 @@ spring:
     listener:
       ack-mode: manual_immediate
 
+  mail:
+    host: ${BREVO_SMTP_HOST:smtp-relay.brevo.com}
+    port: ${BREVO_SMTP_PORT:587}
+    username: ${BREVO_SMTP_USERNAME:}
+    password: ${BREVO_SMTP_PASSWORD:}
+
 server:
   port: ${NOTIFICATION_PORT:8090}
   error:
@@ -61,17 +67,27 @@ management:
 
 springdoc:
   api-docs:
-    enabled: false
+    enabled: true
   swagger-ui:
-    enabled: false
+    enabled: true
 
 app:
   email:
-    # "logging" — log-only provider, does not send email. Default for dev.
-    # "smtp"    — real SMTP (requires spring.mail.* config). Not implemented
-    #             in Batch 8.2; only the "logging" impl exists.
-    provider: ${EMAIL_PROVIDER:logging}
-    from-address: ${EMAIL_FROM:noreply@votingapp.local}
+    # Selects the EmailProvider implementation.
+    #   "smtp"    — real delivery via JavaMailSender + Brevo SMTP (production)
+    #   "logging" — log-only fallback (dev, unit tests)
+    #
+    # IMPORTANT: "smtp" requires BREVO_SMTP_USERNAME and BREVO_SMTP_PASSWORD
+    # to be set, and EMAIL_FROM to be a Brevo-verified sender. If either is
+    # missing, startup fails with a clear message rather than silently
+    # dropping email.
+    provider: ${EMAIL_PROVIDER:smtp}
+    from-address: ${EMAIL_FROM:}
+    from-name: ${EMAIL_FROM_NAME:Nigerian Voting System (Demo)}
+    reply-to: ${EMAIL_REPLY_TO:}
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+    support-address: ${EMAIL_SUPPORT_ADDRESS:}
+    application-public-name: ${APP_PUBLIC_NAME:Nigerian Voting System (Demo)}
 
 logging:
   level:

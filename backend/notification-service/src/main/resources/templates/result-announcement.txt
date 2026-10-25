@@ -1,0 +1,16 @@
+Election results published
+
+Hello,
+
+Election results are now available for:
+
+    [[${electionName}]]
+
+View live results: [[${resultsUrl}]]
+
+Only aggregate counts are published. Individual votes are never disclosed.
+
+--
+This is a personal/demo project. It is not an official Nigerian election
+platform and is not affiliated with INEC or NIMC.
+Need help? Contact [[${supportAddress}]].

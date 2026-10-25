@@ -30,4 +30,5 @@ public final class KafkaTopics {
     public static final String RECOVERY_REQUESTED      = "recovery.requested";
     public static final String NOTIFICATION_REQUESTED  = "notification.requested";
     public static final String AUDIT_LOG               = "audit.log";
+
 }

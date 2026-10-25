@@ -1,8 +1,6 @@
 # Nigerian Political Voting System
 
-A personal, educational microservices voting platform that models Nigerian
-election structures: Presidential, Governor, Senate, House of Representatives,
-Chairman, and Councillor.
+A personal, educational microservices voting platform that models Nigerian election structures: Presidential, Governor, Senate, House of Representatives, Chairman, and Councillor.
 
 ## Status — read this first
 
@@ -10,408 +8,611 @@ Chairman, and Councillor.
 - This is **NOT** affiliated with INEC.
 - This is **NOT** connected to NIMC.
 - This is **NOT** suitable for legally binding public elections.
-- The "App Identity Number" issued by this system is **not** a Nigerian
-  National Identification Number. It is issued entirely within this
-  application and has no legal standing.
+- The "App Identity Number" issued by this system is **not** a Nigerian National Identification Number. It is issued entirely within this application and has no legal standing.
 
-This project is a personal/portfolio/learning exercise. Any real use should
-be limited to simulations, non-official association elections (student
-unions, cooperatives, clubs), and educational demonstrations.
+This project is a personal / portfolio / learning exercise. Any real use should be limited to simulations, non-official association elections (student unions, cooperatives, clubs), and educational demonstrations. It has not been independently security-audited. See [`docs/voting-integrity-limitations.md`](docs/voting-integrity-limitations.md).
+
+## Project state
+
+| Batch | Scope | Status |
+|---|---|---|
+| 1 | Shared module (`votingapp-common`) | ✅ Complete |
+| 4 | Election + candidate services | ✅ Complete |
+| 5 | Voter service | ✅ Complete |
+| 6 | Ballot service | ✅ Complete |
+| 7 | Tally service | ✅ Complete |
+| 8 | Live results + notification + audit | ✅ Complete |
+| 9 | API Gateway | ✅ Complete |
+| 10.1 | Dockerfiles for all 12 modules + base compose file | ✅ Complete |
+| 10.2 | Foundational services (identity, auth, election, candidate) | ✅ Complete — verified |
+| 10.3 | Voting flow services (voter, ballot, tally, live-results) | ✅ Complete — verified |
+| 10.4 | Dispatch + audit + gateway; full 14-container stack | ✅ Complete — verified |
+| 10.5 | Kubernetes manifests | 🟡 Written, **not verified** (see [Kubernetes](#kubernetes)) |
+| 11 | Final documentation | ✅ Documentation set written; runtime and implementation verification remain separate |
+
+All 14 containers ran healthy and all 11 backend services answered `UP` on `/actuator/health` in the local Docker Compose stack. Docker Compose is the supported local runtime.
+
+Test counts in this README come from the project's batch summaries. They were not re-run for the documentation pass. See [`docs/testing-guide.md`](docs/testing-guide.md).
+
+**Important:** Documentation being complete does not mean every feature is implemented, security-hardened, or independently verified. Deferred work and known limitations are listed below.
 
 ## Repository layout
 
-    nigerian-voting-system/
-    ├── backend/                       Spring Boot microservices (Java 17)
-    │   ├── pom.xml                    Parent POM (aggregator)
-    │   ├── votingapp-common/          Shared enums, DTOs, events, constants
-    │   ├── identity-service/          App Identity Number issuance, verify
-    │   ├── auth-service/              Login, JWT, OTP, sessions, recovery
-    │   ├── election-service/          Election cycles, offices, parties
-    │   ├── candidate-service/         Candidate registration and approval
-    │   ├── voter-service/             Voter profiles, verification, turnout
-    │   ├── ballot-service/            Ballot generation and vote casting
-    │   ├── tally-service/             Vote aggregation and hash-chained tally
-    │   ├── live-results-service/      WebSocket / REST live aggregate results
-    │   ├── notification-service/      Event-driven email and SMS dispatch
-    │   └── audit-service/             Append-only audit log
-    ├── infrastructure/                Local Docker infrastructure
-    │   ├── docker-compose.yml         Postgres, Redis, Kafka
-    │   └── postgres-init/             One-time DB provisioning SQL
-    ├── docs/                          Design, security, operational docs
-    │   ├── batch4-summary.md
-    │   ├── batch5-summary.md
-    │   ├── batch6-summary.md
-    │   ├── batch7-summary.md
-    │   └── batch8-summary.md
-    ├── .env.example                   Environment variable template
-    ├── .gitignore
-    └── README.md
+```text
+nigerian-voting-system/
+├── backend/                       Spring Boot microservices (Java 17)
+│   ├── pom.xml                    Parent POM (aggregator)
+│   ├── .env                       Local environment (gitignored)
+│   ├── docker-compose.yml         Full 14-container local stack
+│   ├── docker-compose.override.yml  Local memory limits (see docs/docker-guide.md)
+│   ├── Dockerfile.runtime         Runtime-only image build for unstable networks
+│   ├── infrastructure/
+│   │   └── docker/postgres/init/
+│   │       └── 01-create-dbs.sql  Creates the 9 service databases
+│   ├── k8s/                       Kubernetes manifests (unverified)
+│   ├── k8s-fixed/                 Same services with longer startup probes and resource limits (unverified)
+│   ├── votingapp-common/          Shared enums, DTOs, events, constants
+│   ├── identity-service/          App Identity Number issuance, verification
+│   ├── auth-service/              Login, JWT, OTP, sessions, recovery, Super Admin seeder
+│   ├── election-service/          Election cycles, offices, parties
+│   ├── candidate-service/         Candidate registration and approval
+│   ├── voter-service/             Voter profiles, verification, turnout
+│   ├── ballot-service/            Ballot generation and vote casting
+│   ├── tally-service/             Vote aggregation and hash-chained tally
+│   ├── live-results-service/      WebSocket / REST live aggregate results
+│   ├── notification-service/      Event-driven email (Brevo) and SMS dispatch
+│   ├── audit-service/             Append-only audit log
+│   └── api-gateway/               Single entry point (Spring Cloud Gateway)
+├── infrastructure/                Legacy, superseded by backend/docker-compose.yml
+├── docs/                          Architecture, security, operations (see Documentation)
+├── .env.example                   Environment variable template
+├── .gitignore
+└── README.md
+```
 
-The React Native client (`voting-app/`) is added in a later phase.
-The API Gateway is added in Batch 9. Docker and Kubernetes deployment are
-added in Batch 10.
+The React Native client (`voting-app/`) does not exist yet.
 
-## Backend module status
+## Backend modules
 
-| Module | Purpose | Status | Tests |
-|---|---|---|---|
-| `votingapp-common` | Shared enums, DTOs, events, constants | Complete (Batch 1) | 16 |
-| `identity-service` | App Identity Number issuance, internal verify | Complete (Batch 5.3a) | 24 |
-| `auth-service` | Login, JWT, OTP, session, recovery, admin assignments | Complete (Batch 4.7) | 100 |
-| `election-service` | Election cycles, offices, parties | Complete (Batch 4.3) | 38 |
-| `candidate-service` | Candidate registration and approval | Complete (Batch 4.6) | 29 |
-| `voter-service` | Voter profiles, verification, turnout, districts | Complete (Batch 6.5) | 45 |
-| `ballot-service` | Ballot generation and vote casting | Complete (Batch 6.6) | 34 |
-| `tally-service` | Vote aggregation and hash-chained tally | Complete (Batch 7.5) | 28 |
-| `live-results-service` | Real-time aggregate results (WebSocket + REST) | Complete (Batch 8.1) | 4 |
-| `notification-service` | Event-driven email and SMS dispatch | Complete (Batch 8.2) | 5 |
-| `audit-service` | Append-only audit log | Complete (Batch 8.3) | 6 |
-| `api-gateway` | Single entry point and routing | Not started (Batch 9) | — |
+| Module | Purpose | Reported tests |
+|---|---|---:|
+| `votingapp-common` | Shared enums, DTOs, events, constants | 16 |
+| `identity-service` | App Identity Number issuance, internal verification | 24 |
+| `auth-service` | Login, JWT, OTP, session, recovery, admin assignments, Super Admin seeder | 100 |
+| `election-service` | Election cycles, offices, parties | 38 |
+| `candidate-service` | Candidate registration and approval | 29 |
+| `voter-service` | Voter profiles, verification, turnout, districts | 45 |
+| `ballot-service` | Ballot generation and vote casting | 34 |
+| `tally-service` | Vote aggregation and hash-chained tally | 28 |
+| `live-results-service` | Real-time aggregate results (WebSocket + REST) | 4 |
+| `notification-service` | Event-driven email (Brevo) and SMS dispatch | 5 |
+| `audit-service` | Append-only audit log | 6 |
+| `api-gateway` | Single entry point and routing | Not reported |
+| **Total (to Batch 8.4)** | | **329** |
 
-Total across the reactor as of Batch 8.4: **329 tests, all passing.**
+These are previously reported counts, not a claim that all tests were re-run during the documentation update.
 
 ## Prerequisites
 
-- **JDK 17** — required by the parent POM's `<release>` element.
-- **Maven 3.9+** — verify with `mvn -version`.
-- **Docker Desktop** — required for local PostgreSQL, Redis, Kafka, and for
-  all Testcontainers integration tests.
+- **JDK 17.** `java -version` and `mvn -version` must both report 17.
+- **Maven 3.9+.**
+- **Docker Desktop.** Required for the stack and for Testcontainers tests.
+- **Docker memory.**
+  - Running the stack: about 2 GB was observed for all 14 containers, so a 4 GB Docker limit works.
+  - Running the full test suite (`mvn test`): at least 8 GiB.
+- **Brevo account** (optional) for real transactional email via SMTP. The free plan's limits and eligibility can change; check Brevo's current terms and account approval status.
 
-### Windows note
+### Windows notes
 
-If your shell's default `java` is a different JDK from the one Maven uses,
-verify both:
+- Use `curl.exe`, not `curl`. In PowerShell, `curl` is an alias for `Invoke-WebRequest` and rejects `-X`, `-H` and `-d`. Put JSON bodies in a file and use `--data-binary "@file.json"`.
+- Port 8085 may be taken by `ScpTrayApp.exe`, and 8080 by IIS or other dev servers. Check with `netstat -ano | findstr :<port>`. Use `docker exec` for health checks if the port is taken.
+- A native PostgreSQL service on 5432 can intercept host connections. If you need to stop it, identify the correct service first and run the stop command in an Administrator terminal.
+- On an 8 GB laptop, limit WSL2 so Windows keeps its share:
 
-    java -version
-    mvn -version
+```powershell
+Set-Content -Path "$env:USERPROFILE\.wslconfig" -Value "[wsl2]`nmemory=4GB`nprocessors=4`nswap=4GB" -Encoding ascii
+wsl --shutdown
+```
 
-The version reported by `mvn -version` is the one Maven compiles with.
+Restart Docker Desktop, then check `docker info --format "{{.MemTotal}}"` (about 4.1 billion bytes was observed).
 
-### Docker memory
+## Local Docker stack
 
-The full reactor now includes **five Kafka Testcontainers** (ballot, tally,
-live-results, notification, audit) plus Postgres for ten services plus
-Redis for three services. Docker Desktop's default memory (3.77 GiB) is
-not enough. Allocate at least **8 GiB** to Docker Desktop
-(**Settings → Resources → Advanced → Memory**).
+### What runs
 
-If the full reactor fails with `Container startup failed`, increase Docker
-memory or run the failing module alone. Do not run `mvn test` in two
-terminals simultaneously.
+`backend/docker-compose.yml` defines 14 containers on one network:
 
-### Port 5432 conflict with local PostgreSQL
+| Container | Service | Port | Role |
+|---|---|---:|---|
+| `votingapp-postgres` | postgres | 5432 | All 9 service databases |
+| `votingapp-redis` | redis | 6379 | Sessions, rate limits, OTP |
+| `votingapp-kafka` | kafka | 9092, 29092 | Event bus (KRaft, single node) |
+| `votingapp-identity` | identity-service | 8082 | App Identity Numbers |
+| `votingapp-auth` | auth-service | 8083 | Login, JWT, OTP, recovery |
+| `votingapp-election` | election-service | 8084 | Election cycles, offices |
+| `votingapp-candidate` | candidate-service | 8085 | Candidate approval |
+| `votingapp-voter` | voter-service | 8086 | Voter profiles, verification |
+| `votingapp-ballot` | ballot-service | 8087 | Vote casting, encryption |
+| `votingapp-tally` | tally-service | 8088 | Counting, hash chain |
+| `votingapp-live-results` | live-results-service | 8089 | WebSocket aggregate |
+| `votingapp-notification` | notification-service | 8090 | Email/SMS dispatch |
+| `votingapp-audit` | audit-service | 8091 | Append-only audit log |
+| `votingapp-gateway` | api-gateway | 8080 | Single entry point |
 
-If a local PostgreSQL installation is running on port 5432, it will
-conflict with the Docker Postgres container. Stop the local service before
-starting Docker:
+### Start
 
-    # Windows (as Administrator)
-    net stop postgresql-x64-18
+From `backend/`:
 
-Verify with `netstat -ano | findstr :5432` — one LISTENING entry only.
+```bash
+docker compose up -d --no-build
+```
+
+`--no-build` uses the images you already have instead of rebuilding them. First startup takes 4 to 6 minutes because each service runs its Flyway migrations on an empty database.
+
+On a 4 GB Docker limit, start in groups and check `docker stats --no-stream` between them:
+
+```bash
+docker compose up -d --no-build identity-service
+docker compose up -d --no-build auth-service
+docker compose up -d --no-build election-service candidate-service voter-service
+docker compose up -d --no-build ballot-service tally-service
+docker compose up -d --no-build notification-service audit-service
+docker compose up -d --no-build live-results-service
+docker compose up -d --no-build --no-deps api-gateway
+```
+
+The gateway waits for all eleven services unless you pass `--no-deps`.
+
+### Verify
+
+```bash
+docker compose ps        # expect 14 containers, all healthy
+```
+
+PowerShell, all ports at once:
+
+```powershell
+8080,8082,8083,8084,8085,8086,8087,8088,8089,8090,8091 | ForEach-Object { "$_ -> " + (curl.exe -s "http://localhost:$_/actuator/health") }
+```
+
+Each should return `{"status":"UP",...}`. "Healthy" means the Actuator endpoint answers. It does not prove business logic works.
+
+### Stop
+
+```bash
+docker compose down          # stop containers, keep data
+docker compose down -v       # stop containers and DELETE all data
+```
+
+**`down -v`, `docker system prune -a` and a Docker Desktop factory reset can destroy data or images.** Back up first using [`docs/backup-and-restore.md`](docs/backup-and-restore.md).
+
+### Build images
+
+The service Dockerfiles are multi-stage and download Maven dependencies inside Docker. On an unstable network they may fail partway and discard what they downloaded. The reliable route:
+
+```powershell
+mvn -B -Dmaven.test.skip=true package
+docker build -f Dockerfile.runtime --build-arg SERVICE=ballot-service -t voting/ballot-service:dev .
+docker compose up -d --no-build --force-recreate ballot-service
+```
+
+`Dockerfile.runtime` and the loop that builds all images are in [`docs/docker-guide.md`](docs/docker-guide.md). Build images one at a time. Parallel Maven builds may be OOM-killed. Tests are skipped in this path, so run them separately.
+
+### Environment variables
+
+`backend/.env` (gitignored) is read by `docker-compose.yml` and passed to every container. It has five groups:
+
+1. Infrastructure connection details: `POSTGRES_*`, `REDIS_*`, `KAFKA_*`
+2. Per-service ports and database URLs: `IDENTITY_PORT`, `IDENTITY_DB_URL`, and so on
+3. Service-to-service URLs
+4. Shared secrets: `JWT_SIGNING_KEY`, `BALLOT_AES_KEY`, `TALLY_AES_KEY`
+5. Email credentials: `BREVO_SMTP_USERNAME`, `BREVO_SMTP_PASSWORD`
+
+**`BALLOT_AES_KEY` and `TALLY_AES_KEY` must be byte-identical.** Ballot encrypts with one and tally decrypts with the other. If they differ, votes fail to decrypt. Generate fresh values for anything shared:
+
+```bash
+openssl rand -base64 32
+```
+
+Never commit `.env`, and never paste its values into chats or tickets. Every container currently receives every variable, and every service connects to Postgres as the `postgres` superuser. See [`docs/environment-configuration.md`](docs/environment-configuration.md).
+
+## Email via Brevo (`notification-service`)
+
+The notification service is designed to send transactional email through Brevo SMTP. Setup instructions are documented in [`docs/brevo-setup.md`](docs/brevo-setup.md).
+
+**Implementation status:** the following describes the planned or reported Scope B integration. Verify the current source code, build, health endpoint, and a real test email before treating any item as operationally verified.
+
+- Real SMTP delivery through `SmtpEmailProvider`.
+- Kafka-level retries using `ExponentialBackOffWithMaxRetries`, with a dead-letter topic.
+- An `/actuator/health` component named `emailProvider` for SMTP connectivity.
+- HTML and plaintext templates for five notification types.
+
+### Prerequisites
+
+1. A Brevo account with a verified sender address.
+2. The following variables configured in `backend/.env`:
+  - `BREVO_SMTP_USERNAME`
+  - `BREVO_SMTP_PASSWORD`
+  - `EMAIL_FROM`
+  - `EMAIL_FROM_NAME`
+3. Leave `EMAIL_PROVIDER` unset if the application defaults to `smtp`. Do not set it to `logging` when real email delivery is expected.
+
+### Verify the setup
+
+```bash
+curl -s http://localhost:8090/actuator/health | jq '.components.emailProvider'
+```
+
+Expect the component status to be `UP`, provided the health indicator is configured and its SMTP connectivity check succeeds.
+
+If `emailProvider` is `DOWN`, see [`docs/brevo-setup.md`](docs/brevo-setup.md), under **Troubleshooting**.
+
+SMTP acceptance does not guarantee inbox delivery. Verify actual delivery separately through the recipient inbox or Brevo message activity. Do not treat a successful health check alone as proof that a particular email reached its recipient.
+
+### Deferred email work — Scope C
+
+- Automatic OTP reissue following email delivery failure.
+- Brevo delivery webhooks; `DELIVERED` and `BOUNCED` statuses are not populated by the SMTP integration alone.
+- Transactional outbox implementation in the calling services.
+- Moving OTPs out of Kafka event payloads and into a safer reference-based notification flow.
+
+**Privacy warning:** OTPs are carried in `NotificationRequestedEvent.templateData` through Kafka before they reach the email provider, and the broker may retain them. See [`docs/event-contracts.md`](docs/event-contracts.md). This is a known security limitation, not a recommended production design.
+
+## Super Admin onboarding
+
+On first start, auth-service seeds a Super Admin if none exists. Without it, nobody could approve candidates, assign admins or read the audit log.
+
+- Username: `superadmin`.
+- Password: random, 12 characters.
+- Role: `SUPER_ADMIN`.
+- Status: `ACTIVE`.
+- The seeder is idempotent. If a Super Admin exists, it does nothing.
+
+### Find the password
+
+```powershell
+docker compose logs auth-service | findstr "SUPER ADMIN"
+```
+
+On Linux or macOS use `grep "SUPER ADMIN"`. Expected:
+
+```text
+*** SUPER ADMIN CREATED ***
+*** Username: superadmin
+*** Password: <random-string>
+*** Change this password immediately after login! ***
+```
+
+Copy it immediately. It is printed to the logs and is not recoverable through the application.
+
+### Log in
+
+Linux or macOS:
+
+```bash
+curl -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"superadmin","password":"<random-string>"}'
+```
+
+PowerShell:
+
+```powershell
+Set-Content -Path login.json -Encoding ascii -Value '{"username":"superadmin","password":"<random-string>"}'
+curl.exe -X POST http://localhost:8080/auth/login -H "Content-Type: application/json" --data-binary "@login.json"
+```
+
+The response includes an `accessToken`. Send it as `Authorization: Bearer <token>`. Delete `login.json` afterwards.
+
+### If you lose the password
+
+Inspect the actual schema and table name first. Do not blindly delete an account on a shared or important database. For a disposable local demo database, the following commands illustrate the recovery approach:
+
+```bash
+docker exec votingapp-postgres psql -U postgres -d auth -c "\dt"
+docker exec votingapp-postgres psql -U postgres -d auth -c "DELETE FROM user_account WHERE role = 'SUPER_ADMIN';"
+docker compose restart auth-service
+```
+
+**Limitation:** Printing a password to the log is acceptable only for a personal demo, not a shared deployment. Read initial credentials from a secret store and force a change on first login in any shared deployment. Restrict and clean up logs after copying credentials. Confirm the table and column names before running a destructive SQL statement.
+
+## Public API paths
+
+The gateway (`:8080`) routes bare path prefixes. **There is no `/api/v1` prefix.**
+
+| Prefix | Service |
+|---|---|
+| `/identity` | identity-service |
+| `/auth`, `/admin` | auth-service |
+| `/elections`, `/offices`, `/parties` | election-service |
+| `/candidates` | candidate-service |
+| `/voters` | voter-service |
+| `/ballot`, `/votes` | ballot-service |
+| `/tally` | tally-service |
+| `/live-results` | live-results-service |
+| `/notifications` | notification-service |
+| `/audit` | audit-service |
+
+Gateway rate limits (defaults): 60 requests/minute per IP for anonymous callers, 120 per user when authenticated, 10 per IP for login. Confirm the active configuration before relying on these values.
+
+### Endpoints
+
+**`identity-service` (8082):** `POST /identity/register` (public). `POST /identity/verify` (internal, requires `X-Service-Token`).
+
+**`auth-service` (8083):** `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/otp/verify`. `POST /auth/recovery/start`, `/confirm-otp`, `/confirm-biometric`, `/complete`. `POST /admin/assignments`, `GET /admin/assignments/{adminId}`, `DELETE /admin/assignments/{id}`. `GET /admin/assignments/{adminId}/has-scope` (internal).
+
+**`election-service` (8084):** `POST /elections`, `GET /elections`, `GET /elections/{id}`, `POST /elections/{id}/force-close`. `POST /offices`, `GET /offices?electionCycleId=...` or `?jurisdictionLevel=...&jurisdictionValue=...`. `POST /parties`, `GET /parties`.
+
+**`candidate-service` (8085):** `POST /candidates` (ADMIN, scope verified through auth-service). `GET /candidates?officeId=...`. `POST /candidates/{id}/approve` (SUPER_ADMIN). `POST /candidates/{id}/reject` (SUPER_ADMIN, reason required).
+
+**`voter-service` (8086):** `GET /voters/me` (VOTER). `GET /voters/pending-review` (ADMIN or SUPER_ADMIN). `POST /voters/{id}/decision` (ADMIN or SUPER_ADMIN, reason required for REJECT). `GET /voters/stats?state=&lga=` (any authenticated user).
+
+**`ballot-service` (8087):** `GET /ballot/me?electionCycleId=...` (VOTER). `POST /votes` (VOTER).
+
+**`tally-service` (8088):** `GET /tally/{officeId}?electionCycleId=...` and `GET /tally/{officeId}/export?electionCycleId=...` (any authenticated user).
+
+**`live-results-service` (8089):** `WS /ws` (STOMP over SockJS), subscribe to `/topic/live-results/{electionCycleId}/{officeId}`. `GET /live-results/{electionCycleId}/{officeId}/snapshot` (public). The gateway has no `/ws` route, so connect to port 8089 directly until that is added.
+
+**`notification-service` (8090):** no public endpoints. Event-driven.
+
+**`audit-service` (8091):** `GET /audit?actionType=&actorId=&page=&size=` (SUPER_ADMIN only).
+
+A fuller inventory is available in [`docs/api-reference.md`](docs/api-reference.md).
+
+### First registration
+
+```powershell
+Set-Content -Path register.json -Encoding ascii -Value '{"fullName":"Test Voter","email":"test.voter@example.com","dateOfBirth":"1990-05-14","stateOfOrigin":"LAGOS","stateOfResidence":"LAGOS","lgaOfOrigin":"IKEJA","selfieRef":"demo-selfie-001"}'
+curl.exe -i -X POST http://localhost:8080/identity/register -H "Content-Type: application/json" --data-binary "@register.json"
+```
+
+Use synthetic people only. An empty body returns `400` listing the required fields. Confirm enum spelling and the exact age rule against the current implementation before relying on them.
+
+## OTP resend — design addendum (deferred; not implemented by this documentation)
+
+This section records a proposed endpoint for resending one-time passwords. **It is a design specification, not a claim that the route exists or is wired into the frontend.** Keep it separate from the Brevo SMTP integration work until it is implemented and tested.
+
+### Proposed endpoint
+
+`POST /auth/otp/resend`
+
+Proposed request:
+
+```json
+{
+  "userId": "user-uuid",
+  "purpose": "EMAIL_VERIFICATION"
+}
+```
+
+The exact identifier and purpose enum must match the existing auth-service domain model. Do not introduce a new enum or accept arbitrary purpose strings without checking the current implementation.
+
+### Proposed response
+
+Return a generic `202 Accepted` response, such as:
+
+```json
+{
+  "message": "If the request is eligible, a new verification code will be sent."
+}
+```
+
+The response should not reveal whether a user exists, whether an OTP is active, whether an email address is registered, or whether the account is eligible for a resend. Return a generic response for eligible and ineligible requests wherever practical.
+
+### Required behaviour
+
+1. Validate the request and supported OTP purpose.
+2. Apply a server-side cooldown of **at least 60 seconds per `(userId, purpose)`**. This is a starting design value, not a substitute for broader abuse controls.
+3. Apply additional rate limits by IP and account or other suitable identifier to limit automated abuse.
+4. Check the account's state and whether that OTP purpose is valid for the current workflow.
+5. Issue or resend the OTP using the existing auth-service OTP issuance flow.
+6. Publish the notification request only after the OTP operation has passed validation and rate limiting.
+7. Return the generic response without exposing the OTP, account status, or notification-provider result.
+8. Record an audit/security event that excludes the OTP and other secrets.
+9. Ensure a resend cannot reset or bypass the existing verification-attempt limit, account lockout, expiry rules, or other anti-brute-force protections.
+10. Ensure notification publication failures are handled explicitly; do not claim that an email was sent merely because a request was accepted.
+
+### Important implementation checks
+
+Before implementation, inspect the existing `issueOtp` flow and determine whether it resets the verification-attempt counter. Resending must not become a way to bypass verification protections. Confirm how OTP expiry, invalidation, concurrent resends, Redis cooldowns, and Kafka publication failures are currently handled.
+
+The current event design may place OTP values in `NotificationRequestedEvent.templateData`. The resend endpoint does not solve that underlying risk. A later security improvement should pass a notification reference rather than the raw OTP through Kafka, or use another design that avoids retaining OTP secrets in broker messages.
+
+### Implementation scope
+
+The implementation will likely involve:
+
+- An auth-service controller endpoint and request/response DTOs.
+- A resend service method that reuses the existing OTP issuance logic safely.
+- Redis-backed cooldown and rate-limit handling.
+- OTP purpose, expiry, and verification-attempt checks.
+- Notification event publication and failure handling.
+- Audit/security event handling.
+- Unit and integration tests for eligibility, rate limiting, cooldowns, generic responses, expired codes, repeated requests, and publication failures.
+- API documentation and a client-side resend control with a visible cooldown.
+
+These are anticipated areas to inspect, not a definitive file list. Confirm the actual package names, classes, and existing patterns before modifying the repository.
+
+### Acceptance criteria
+
+- A valid eligible request can trigger the existing OTP delivery flow.
+- Repeated requests during the cooldown do not issue unlimited OTPs.
+- Account and IP rate limits are enforced server-side.
+- Responses do not disclose whether an account exists or is eligible.
+- Resending cannot reset or bypass verification-attempt protections.
+- Expired or invalid OTP purposes are handled consistently with the existing workflow.
+- Kafka or email-provider failures do not produce a false claim of successful delivery.
+- Tests cover successful requests, cooldowns, rate limits, ineligible requests, concurrency, and failure cases.
+- The endpoint is documented in Swagger/OpenAPI only after it exists in the application.
+- The frontend is not considered integrated until it calls the implemented route and handles the response and cooldown correctly.
+
+**Status:** Deferred. Do not add `POST /auth/otp/resend` to the list of implemented endpoints until the code, tests, and API documentation have been updated.
+
+## Swagger
+
+Per-service Swagger UI (dev profile only): `http://localhost:<port>/swagger-ui/index.html`.
+
+An aggregated UI is documented at the gateway: `http://localhost:8080/webjars/swagger-ui/index.html`. If `/swagger-ui/index.html` gives 404, try the `/webjars/` path.
+
+For a service's docs to load:
+
+1. The service must be running.
+2. It must run with the `dev` profile, because Swagger is off in the default profile. In Compose, setting `SPRING_PROFILES_ACTIVE=docker,dev` in `.env` may enable it, but this must be verified end to end.
+3. The service's security filter must allow `/v3/api-docs` and `/swagger-ui/**` without authentication. Audit-service already does this. Add the same early return to any service whose docs show "Unauthorized", after reviewing its security configuration.
+
+**Known issue:** during the documentation review, identity-service's `/v3/api-docs` returned HTTP 500 under the `docker` profile. The cause was not diagnosed. Never enable Swagger in a production deployment.
+
+See [`docs/swagger-openapi-guide.md`](docs/swagger-openapi-guide.md).
+
+## Authentication model
+
+Only auth-service validates JWTs. Every other service trusts two headers set by the gateway:
+
+- `X-User-Id`: UUID of the authenticated user
+- `X-User-Role`: `SUPER_ADMIN`, `ADMIN` or `VOTER`
+
+The gateway strips these headers from inbound requests, then sets them from the validated token. In production, only the gateway port should be published.
+
+**In local development every service port is published**, so anyone who can reach those ports can forge the headers and bypass the gateway, including the admin scope checks. Do not expose the development stack to the internet or an untrusted network.
+
+Dev-only call that bypasses the gateway:
+
+```bash
+curl -X POST http://localhost:8084/elections \
+  -H "Content-Type: application/json" \
+  -H "X-User-Id: 00000000-0000-0000-0000-000000000001" \
+  -H "X-User-Role: SUPER_ADMIN" \
+  -d '{"year":2027,"startDateTime":"2027-06-01T00:00:00Z","endDateTime":"2027-06-15T00:00:00Z"}'
+```
+
+Normal call through the gateway:
+
+```bash
+curl -X POST http://localhost:8080/elections \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <jwt>" \
+  -d '{"year":2027,"startDateTime":"2027-06-01T00:00:00Z","endDateTime":"2027-06-15T00:00:00Z"}'
+```
+
+## Running services without Docker
+
+Each service has a `dev` profile that enables Swagger UI and DEBUG logging. Start only the infrastructure in Docker, then run the service you want:
+
+```bash
+docker compose up -d --no-build postgres redis kafka
+docker compose stop identity-service auth-service election-service candidate-service voter-service ballot-service tally-service live-results-service notification-service audit-service api-gateway
+mvn -pl <service-name> spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+Environment variables needed outside Docker:
+
+| Variable | Value | Why |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | `dev` | Enables Swagger and DEBUG logging |
+| `JWT_SIGNING_KEY` | From `.env` | Must match auth-service and the gateway |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:29092` | The Docker name `kafka:9092` does not resolve from the host. Use the advertised host listener |
+| `REDIS_HOST` | `localhost` | The Docker name `redis` does not resolve from the host |
+| `REDIS_PORT` | `6379` | Explicit |
+| `BALLOT_AES_KEY` | From `.env` | ballot-service only, must match tally |
+| `TALLY_AES_KEY` | From `.env` | tally-service only, must match ballot |
+
+Datasource URLs default to `localhost:5432`, so Postgres needs no override.
 
 ## Building and testing
 
 From `backend/`:
 
-    mvn -q -DskipTests clean install
-    mvn test
+```bash
+mvn -q -DskipTests clean install
+mvn test
+```
 
-Expected at end of Batch 8.4 (with Docker running, 8 GiB allocated):
+Reported at the end of Batch 8.4 (Docker running, at least 8 GiB allocated): 329 tests passing. The full reactor takes 20 to 40 minutes. Stop the Compose stack first, and do not run `mvn test` from two terminals at once. Testcontainers may exhaust Docker memory.
 
-    votingapp-common        Tests run: 16
-    identity-service        Tests run: 24
-    auth-service            Tests run: 100
-    election-service        Tests run: 38
-    candidate-service       Tests run: 29
-    voter-service           Tests run: 45
-    ballot-service          Tests run: 34
-    tally-service           Tests run: 28
-    live-results-service    Tests run: 4
-    notification-service    Tests run: 5
-    audit-service           Tests run: 6
-    Total                   329 tests, all passing
+For one module:
 
-The full reactor takes 20–40 minutes depending on machine speed.
+```bash
+mvn -pl identity-service -am test
+```
 
-## Local infrastructure
-
-PostgreSQL, Redis, and Kafka run in Docker containers defined in
-`infrastructure/docker-compose.yml`.
-
-### Start infrastructure
-
-    cd infrastructure
-    docker compose up -d
-    docker compose ps
-
-Expected: `voting-postgres`, `voting-redis`, `voting-kafka` all
-`Up ... (healthy)`.
-
-### Databases
-
-The `postgres-init/01-create-databases.sql` script provisions these
-databases on first container creation:
-
-`identity`, `auth`, `election`, `candidate`, `voter`, `ballot`, `tally`,
-`notification`, `audit`.
-
-To reset everything:
-
-    docker compose down -v
-    docker compose up -d
-
-### Apply migrations
-
-Migrations run automatically when a service starts. To run them without
-starting a service:
-
-    cd backend
-    mvn -pl <service> flyway:migrate \
-      -Dflyway.url=jdbc:postgresql://localhost:5432/<db> \
-      -Dflyway.user=voting -Dflyway.password=voting
-
-### Connect to a database
-
-    docker exec -it voting-postgres psql -U voting -d identity
-    docker exec -it voting-postgres psql -U voting -d auth
-    docker exec -it voting-postgres psql -U voting -d election
-    docker exec -it voting-postgres psql -U voting -d candidate
-    docker exec -it voting-postgres psql -U voting -d voter
-    docker exec -it voting-postgres psql -U voting -d ballot
-    docker exec -it voting-postgres psql -U voting -d tally
-    docker exec -it voting-postgres psql -U voting -d notification
-    docker exec -it voting-postgres psql -U voting -d audit
-
-### Connect to Redis
-
-    docker exec -it voting-redis redis-cli
-
-### Connect to Kafka
-
-    docker exec -it voting-kafka /opt/kafka/bin/kafka-topics.sh \
-      --bootstrap-server localhost:9092 --list
-
-## Running services locally
-
-Each service has a `dev` profile that enables Swagger UI and DEBUG logging.
-
-    cd backend
-    mvn -pl <service-name> spring-boot:run -Dspring-boot.run.profiles=dev
-
-### Ports
-
-| Service | Port | Health | Swagger (dev) |
-|---|---|---|---|
-| identity-service | 8082 | `/actuator/health` | `/swagger-ui/index.html` |
-| auth-service | 8083 | `/actuator/health` | `/swagger-ui/index.html` |
-| election-service | 8084 | `/actuator/health` | `/swagger-ui/index.html` |
-| candidate-service | 8085 | `/actuator/health` | `/swagger-ui/index.html` |
-| voter-service | 8086 | `/actuator/health` | `/swagger-ui/index.html` |
-| ballot-service | 8087 | `/actuator/health` | `/swagger-ui/index.html` |
-| tally-service | 8088 | `/actuator/health` | `/swagger-ui/index.html` |
-| live-results-service | 8089 | `/actuator/health` | (no Swagger — WebSocket) |
-| notification-service | 8090 | `/actuator/health` | `/swagger-ui/index.html` |
-| audit-service | 8091 | `/actuator/health` | `/swagger-ui/index.html` |
-
-### Endpoints
-
-#### identity-service (8082)
-- `POST /identity/register` (public) — issue an App Identity Number
-- `POST /identity/verify` (internal, requires `X-Service-Token`)
-
-#### auth-service (8083)
-- `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/otp/verify`
-- `POST /auth/recovery/start`, `/confirm-otp`, `/confirm-biometric`, `/complete`
-- `POST /admin/assignments`, `GET /admin/assignments/{adminId}`, `DELETE /admin/assignments/{id}`
-- `GET /admin/assignments/{adminId}/has-scope` (internal)
-
-#### election-service (8084)
-- `POST /elections`, `GET /elections`, `GET /elections/{id}`, `POST /elections/{id}/force-close`
-- `POST /offices`, `GET /offices?electionCycleId=...` or `?jurisdictionLevel=...&jurisdictionValue=...`
-- `POST /parties`, `GET /parties`
-
-#### candidate-service (8085)
-- `POST /candidates` (ADMIN, scope verified via auth-service)
-- `GET /candidates?officeId=...`
-- `POST /candidates/{id}/approve` (SUPER_ADMIN)
-- `POST /candidates/{id}/reject` (SUPER_ADMIN, reason required)
-
-#### voter-service (8086)
-- `GET /voters/me` (VOTER only)
-- `GET /voters/pending-review` (ADMIN or SUPER_ADMIN)
-- `POST /voters/{id}/decision` (ADMIN or SUPER_ADMIN, reason required for REJECT)
-- `GET /voters/stats?state=&lga=` (any authenticated)
-
-#### ballot-service (8087)
-- `GET /ballot/me?electionCycleId=...` (VOTER only)
-- `POST /votes` (VOTER only)
-
-#### tally-service (8088)
-- `GET /tally/{officeId}?electionCycleId=...` (any authenticated)
-- `GET /tally/{officeId}/export?electionCycleId=...` (any authenticated)
-
-#### live-results-service (8089)
-- `WS /ws` — STOMP over SockJS
-- Subscribe to `/topic/live-results/{electionCycleId}/{officeId}`
-- `GET /live-results/{electionCycleId}/{officeId}/snapshot` (public)
-
-#### notification-service (8090)
-- No public REST endpoints. Purely event-driven.
-- `GET /actuator/health` only.
-
-#### audit-service (8091)
-- `GET /audit?actionType=&actorId=&page=&size=` (SUPER_ADMIN only)
-
-### Authentication model for downstream services
-
-**Only `auth-service` validates JWTs.** All other services trust two
-HTTP headers that the API Gateway (Batch 9) will set:
-
-- `X-User-Id` — UUID of the authenticated user
-- `X-User-Role` — `SUPER_ADMIN`, `ADMIN`, or `VOTER`
-
-**In development, any client can forge these headers.** Downstream services
-must not be exposed to the public internet before Batch 9 deploys the
-gateway with header-stripping.
-
-Sample call:
-
-    curl -X POST http://localhost:8084/elections \
-      -H "Content-Type: application/json" \
-      -H "X-User-Id: 00000000-0000-0000-0000-000000000001" \
-      -H "X-User-Role: SUPER_ADMIN" \
-      -d '{"year":2027,"startDateTime":"2027-06-01T00:00:00Z","endDateTime":"2027-06-15T00:00:00Z"}'
+Test counts in this README are historical project reports. Re-run the relevant build and tests before claiming a change has passed verification.
 
 ## Security invariants enforced by tests
 
-The following rules are enforced by passing tests. Breaking any of them
-fails the build.
+The following rules are covered by previously reported passing tests. Breaking one should fail the build if the corresponding tests are included and run.
 
-**1. Vote unlinkability (Batch 6.4).** `VoterUnlinkabilityTest` in
-ballot-service verifies:
-- `votes` has no `voter_id`, `user_id`, `app_identity_number`, `device_id`,
-  `ip_address`, or `session_id` column.
-- `voter_ballot_status` has no `ballot_token`, `vote_id`, `encrypted_choice`,
-  or `candidate_id` column.
-- No foreign key links the two tables.
+1. **Vote unlinkability (schema).** `VoterUnlinkabilityTest` checks that `votes` has no `voter_id`, `user_id`, `app_identity_number`, `device_id`, `ip_address` or `session_id`; that `voter_ballot_status` has no `ballot_token`, `vote_id`, `encrypted_choice` or `candidate_id`; and that no foreign key links the two tables. It checks column names and keys only.
+2. **Vote confidentiality.** `votes.candidate_id` does not exist. The choice is stored only as `encrypted_choice` (AES-256-GCM).
+3. **One vote per office.** `VoteCastingConcurrencyTest` fires 100 concurrent inserts against `voter_ballot_status` and expects exactly one success.
+4. **Tally idempotency.** `TallyIdempotencyUnderConcurrencyTest` runs 10 threads on the same `vote.cast` event and expects exactly one count.
+5. **`vote.cast` has no voter identity.** `VoteCastEventTest` fails if `voterId`, `deviceId`, `appIdentityNumber`, `userId`, `ipAddress` or `voterEmail` is added.
+6. **Notification and audit never read vote data.** `TopicSubscriptionTest` fails if either subscribes to `vote.cast` or `tally.updated`. It checks code, not broker permissions.
+7. **Hash-chain tamper detection.** `HashChainEndToEndTest` and `HashChainServiceImplTest` detect an edit to an earlier tally entry.
 
-**2. Vote confidentiality (Batch 6.6).** `VoterUnlinkabilityTest` also
-verifies that `votes.candidate_id` does not exist. The vote choice is
-stored only as `encrypted_choice` (AES-256-GCM).
+Passing these tests does not establish overall election security, anonymity, legal compliance, or readiness for real voters.
 
-**3. One-vote-per-office (Batch 6.4).** `VoteCastingConcurrencyTest` fires
-100 concurrent inserts against `voter_ballot_status` and verifies exactly
-one succeeds.
+## Kubernetes
 
-**4. Tally idempotency under concurrency (Batch 8.3, fixed).**
-`TallyIdempotencyUnderConcurrencyTest` fires 10 concurrent threads at the
-same `vote.cast` event and verifies exactly one counts. The fix uses
-PostgreSQL `INSERT ... ON CONFLICT DO NOTHING`.
+Manifests exist in `backend/k8s` (namespace, ConfigMap, Secret, Postgres, Redis, Kafka, services, ingress) and `backend/k8s-fixed` (services with longer startup probes, timeouts and resource limits, starting at 0 replicas). **They are not verified.**
 
-**5. Vote.cast payload has no voter identity (Batch 1).**
-`VoteCastEventTest` in `votingapp-common` fails the build if any of these
-fields are added to `VoteCastEvent`: `voterId`, `deviceId`,
-`appIdentityNumber`, `userId`, `ipAddress`, `voterEmail`.
+- The first attempt crash-looped. Services were killed by liveness probes while still starting on a resource-limited laptop. A longer startup probe fixed the probe problem, but a later crash (exit code 1) was never diagnosed because `kubectl logs` was blocked on the cluster that was used.
+- The ConfigMap may not carry every variable that Compose passes, such as the per-service database URLs and `JWT_SIGNING_KEY`. This is a suspicion, not a confirmed cause.
+- Use Docker Compose until this is resolved. See [`docs/kubernetes-deployment.md`](docs/kubernetes-deployment.md).
 
-**6. Notification and Audit must not consume vote data (Batch 8.2, 8.3).**
-`TopicSubscriptionTest` in notification-service and audit-service scans
-every `@KafkaListener` on the classpath and fails the build if any subscribes
-to `vote.cast` or `tally.updated`.
+## Known limitations
 
-**7. Hash chain tamper detection (Batch 7.4).** `HashChainEndToEndTest` and
-`HashChainServiceImplTest` verify that any modification to an earlier tally
-entry is detected by the chain verifier.
+- **Shared AES key.** Ballot and tally hold the same key. Anyone with the key and either the `votes` table or the `vote.cast` topic can read every vote.
+- **Possible voter-to-vote link.** A source comment mentions a `ballot_token_map` table. Confirm that it does not exist before claiming vote anonymity.
+- **OTPs travel through Kafka** in `notification.requested` and may be retained by the broker.
+- **One database superuser** is used by every service, so audit "append-only" is enforced only in application code. Use one role per database.
+- **Every container receives every secret** (`env_file: .env`).
+- **All service ports are published** in the Compose stack, so identity headers can be forged by bypassing the gateway.
+- **Facial verification is not implemented.** identity-service returns `MANUAL_REVIEW` for every name match.
+- **Biometric authentication** relies on the device. The server cannot verify a fingerprint.
+- **The hash chain is tamper-evident, not tamper-proof.** Add external checkpoints to detect a full rewrite. A voter's receipt cannot be matched against the tally export.
+- **No dead-letter handling for `vote.cast`.** A `vote.cast` event that repeatedly fails to decrypt may be retried indefinitely.
+- **`clientIdempotencyKey` is accepted but not enforced**, so a voter whose network dropped cannot tell whether their first vote went through.
+- **`GET /ballot/me` returns offices but no candidate lists** (no `CandidateServiceClient` yet).
+- **Senate and House eligibility** works only for Lagos and Kano, where the LGA mapping is seeded. Elsewhere those races are not available.
+- **`votedCount` in `/voters/stats` is always 0.**
+- **Tally cost grows quadratically** with votes per office.
+- **Super Admin password is printed to the log** on first start.
+- **No `.env.example` completeness guarantee, no CI, no per-service secrets, no TLS between services, and no verified backup automation.**
+- **The React Native client is not implemented.**
+- **No `/ws` route at the gateway** for live results.
+- **OTP resend is not implemented.** The design is documented in the [OTP resend addendum](#otp-resend--design-addendum-deferred-not-implemented); do not advertise `POST /auth/otp/resend` as an available endpoint until it has been implemented and tested.
+- **Email delivery needs end-to-end verification.** SMTP configuration and a healthy indicator do not alone prove successful delivery to a recipient's inbox.
 
-## Development conventions
-
-- **Every `.java` file must start with a `package` declaration.**
-- **Enums** live in `votingapp-common` if shared, or in the service's own
-  `enums/` if service-local.
-- **Entities** never cross module boundaries.
-- **DTO suffixes** — `Request` for inbound, `Response` for outbound.
-- **REST paths** — plural nouns, kebab-case for multi-word segments.
-- **Kafka topics** — lowercase, dot-separated, `<domain>.<event>`.
-- **Service interfaces** in `service/`, implementations in `service/impl/`
-  with an `Impl` suffix.
-- **Flyway owns the schema.** Hibernate runs with `ddl-auto: validate`.
-- **Swagger** is enabled only in the `dev` profile.
-- **Secrets** — environment variables locally, Kubernetes Secrets in
-  deployment.
-- **The parent POM's compiler plugin must not declare
-  `<annotationProcessorPaths>`.**
-- **Test files must end in `Test`, not `IT`.**
-- **Testcontainers for integration tests.**
-- **Use `MockMvc` for HTTP-layer tests, not `TestRestTemplate`.**
-- **Use `MockWebServer` for testing `WebClient` clients.**
-- **Every service that injects `SecureRandom` or `Clock` must declare
-  the corresponding `@Bean`.**
-- **`@ConfigurationPropertiesScan` is required** on the application class.
-- **`@ExceptionHandler` must be unique per exception type across
-  `@ControllerAdvice` classes.**
-- **Every `GlobalExceptionHandler` with `@ExceptionHandler(Exception.class)`
-  must have an explicit `@ExceptionHandler(ResponseStatusException.class)`.**
-- **Lazy JPA associations need `JOIN FETCH` when mapped to DTOs outside
-  a transaction.**
-- **Cross-service references use UUIDs, not foreign keys.**
-- **Downstream services trust `X-User-*` headers set by the gateway.**
-- **Cross-service clients fail closed.**
-- **Kafka producer serializer must be `StringSerializer`** when the payload
-  is already JSON-serialized by the application.
-- **Kafka consumer's `auto-offset-reset` should be `earliest`** when the
-  service can safely replay (idempotent processing). Use `latest` only for
-  services that cannot tolerate replay.
-- **Kafka Testcontainers must use `org.testcontainers.kafka.KafkaContainer`
-  with `apache/kafka:3.8.0`.** Do NOT use the deprecated
-  `org.testcontainers.containers.KafkaContainer`.
-- **KafkaTemplate must be injected as `KafkaTemplate<?, ?>`** (wildcard) with
-  a cast inside the method, or as a raw `KafkaTemplate` in tests. Do not
-  inject a specific generic type.
-- **Every Kafka producer or consumer configuration must explicitly declare
-  the serializers.** Do not rely on Spring Boot defaults.
-- **Only test classes that need Kafka should start a Kafka container.**
-- **When a `@Scheduled` method is present, disable it in tests** with a high
-  `poll-interval-ms` in `@SpringBootTest(properties = {...})`.
-- **The `votes` table must never have a plaintext `candidate_id` column.**
-- **Shared event classes must be created in `votingapp-common` and the shared
-  module must be rebuilt (`mvn -pl votingapp-common clean install`) before
-  any consuming service is compiled.**
-
-## What is not in this project (documented limitations)
-
-- **No API Gateway yet.** Downstream services trust headers that any client
-  can forge. Batch 9 deploys the gateway with JWT validation and header
-  stripping.
-- **No per-ADMIN scope enforcement at the application level.** Deferred to
-  Batch 9 where the gateway can inject scope into requests.
-- **Facial verification is not implemented.** `identity-service` returns
-  `MANUAL_REVIEW` for every name-matching identity check; a human compares
-  selfies manually.
-- **Biometric authentication is not implemented.** Device biometrics are a
-  documented challenge-response design, deferred.
-- **The AES key is shared between ballot-service and tally-service.** This
-  is the single point of trust for vote confidentiality. A KMS or hybrid
-  RSA-OAEP + AES design is the correct production answer.
-- **The hash chain is tamper-evident, not tamper-proof.** External checkpoints
-  are needed to detect a full-chain rewrite.
-- **Dead-letter handling is not implemented.** A `vote.cast` event that fails
-  to decrypt repeatedly is retried indefinitely.
-- **`candidate_id` is not stored in `votes`.** The tally service must decrypt
-  `encrypted_choice` to count. This requires the AES key in tally-service.
-- **The React Native client is not yet implemented.**
+The threat model lists these with priorities: [`docs/security-threat-model.md`](docs/security-threat-model.md).
 
 ## Documentation
 
-- `docs/requirements-traceability.md` (planned for Batch 11)
-- `docs/architecture-overview.md` (planned for Batch 11)
-- `docs/architecture-decisions.md` (planned for Batch 11)
-- `docs/security-threat-model.md` (planned for Batch 11)
-- `docs/voting-integrity-limitations.md` (planned for Batch 11)
-- `docs/batch4-summary.md`
-- `docs/batch5-summary.md`
-- `docs/batch6-summary.md`
-- `docs/batch7-summary.md`
-- `docs/batch8-summary.md`
+| Document | Status |
+|---|---|
+| [`docs/architecture-overview.md`](docs/architecture-overview.md) | Done |
+| [`docs/architecture-decisions.md`](docs/architecture-decisions.md) | Done |
+| [`docs/event-contracts.md`](docs/event-contracts.md) | Done |
+| [`docs/database-design.md`](docs/database-design.md) | Done |
+| [`docs/requirements-traceability.md`](docs/requirements-traceability.md) | Done |
+| [`docs/security-threat-model.md`](docs/security-threat-model.md) | Done |
+| [`docs/voting-integrity-limitations.md`](docs/voting-integrity-limitations.md) | Done |
+| [`docs/privacy-and-retention.md`](docs/privacy-and-retention.md) | Done |
+| [`docs/local-development.md`](docs/local-development.md) | Done |
+| [`docs/environment-configuration.md`](docs/environment-configuration.md) | Done |
+| [`docs/testing-guide.md`](docs/testing-guide.md) | Done |
+| [`docs/docker-guide.md`](docs/docker-guide.md) | Done |
+| [`docs/kubernetes-deployment.md`](docs/kubernetes-deployment.md) | Written; Kubernetes manifests remain unverified |
+| [`docs/backup-and-restore.md`](docs/backup-and-restore.md) | Written; restore drill not yet confirmed |
+| [`docs/incident-response.md`](docs/incident-response.md) | Done |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md) | Done |
+| [`docs/api-reference.md`](docs/api-reference.md) | Done |
+| [`docs/swagger-openapi-guide.md`](docs/swagger-openapi-guide.md) | Done |
+| [`docs/brevo-setup.md`](docs/brevo-setup.md) | Setup guide; verify against current implementation |
+| [`docs/batch10-summary.md`](docs/batch10-summary.md) | Done |
+| [`docs/batch11-summary.md`](docs/batch11-summary.md) | Done |
+| `docs/batch4-summary.md` to `docs/batch8-summary.md` | Done |
+
+Documentation status indicates that the documents have been written; it does not mean that every procedure, deployment, integration, or recovery drill has been executed successfully. Confirm the filenames in the repository and keep links consistent if any files are renamed.
 
 ## Contributing
 

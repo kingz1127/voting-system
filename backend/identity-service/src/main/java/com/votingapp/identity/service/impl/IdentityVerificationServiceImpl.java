@@ -3,6 +3,7 @@ package com.votingapp.identity.service.impl;
 import com.votingapp.identity.dto.IdentityVerificationRequest;
 import com.votingapp.identity.dto.IdentityVerificationResponse;
 import com.votingapp.identity.entity.IdentityRegistration;
+import com.votingapp.identity.enums.IdentityStatus;
 import com.votingapp.identity.enums.IdentityVerificationDecision;
 import com.votingapp.identity.repository.IdentityRegistrationRepository;
 import com.votingapp.identity.service.IdentityVerificationService;
@@ -41,15 +42,20 @@ public class IdentityVerificationServiceImpl implements IdentityVerificationServ
         }
 
         IdentityRegistration record = found.get();
-        boolean nameMatch = normalizedEquals(record.getFullName(), request.fullName());
 
-        if (!nameMatch) {
-            log.info("Identity verification: NAME_MISMATCH for AIN={}", request.appIdentityNumber());
+        // Hard gate: identities that have not verified their email cannot
+        // proceed to voter registration. This is prompt §4's requirement that
+        // "never grant voting eligibility based only on an email verification
+        // event" — the inverse: no voting eligibility without email verification.
+        if (record.getStatus() == IdentityStatus.PENDING_EMAIL_VERIFICATION) {
             return new IdentityVerificationResponse(
-                    IdentityVerificationDecision.NAME_MISMATCH,
+                    IdentityVerificationDecision.EMAIL_NOT_VERIFIED,
                     false,
-                    "The submitted name does not match the identity record");
+                    "Email verification is required before identity verification");
         }
+
+        boolean nameMatch = normalizedEquals(record.getFullName(), request.fullName());
+        // ... rest unchanged
 
         // NOTE: facial comparison is not implemented. The selfieRef is accepted
         // but not analyzed. Real facial verification requires a third-party

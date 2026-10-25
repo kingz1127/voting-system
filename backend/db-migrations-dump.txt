@@ -1,0 +1,15 @@
+﻿=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\audit-service\src\main\resources\db\migration\V1__create_audit_log_entry.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\auth-service\src\main\resources\db\migration\V1__create_user_accounts.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\auth-service\src\main\resources\db\migration\V2__create_admin_assignment.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\ballot-service\src\main\resources\db\migration\V1__create_votes_and_ballot_status.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\ballot-service\src\main\resources\db\migration\V2__drop_candidate_id_from_votes.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\candidate-service\src\main\resources\db\migration\V1__create_candidate_table.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\election-service\src\main\resources\db\migration\V1__create_election_tables.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\election-service\src\main\resources\db\migration\V2__add_closure_tracking.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\identity-service\src\main\resources\db\migration\V1__create_identity_registration.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\notification-service\src\main\resources\db\migration\V1__create_notification_log.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\tally-service\src\main\resources\db\migration\V1__create_tally_tables.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\voter-service\src\main\resources\db\migration\V1__create_voter_profile.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\voter-service\src\main\resources\db\migration\V2__add_senatorial_district_and_federal_constituency.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\voter-service\src\main\resources\db\migration\V3__create_lga_mapping.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\voter-service\src\main\resources\db\migration\V4__seed_lga_mapping.sql ===
