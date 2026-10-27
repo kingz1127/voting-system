@@ -25,34 +25,41 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for IdentityRegistrationServiceImpl.
  *
- * Uses Mockito for the repository rather than a hand-rolled fake, because
- * JpaRepository's method surface is large and evolves between Spring Data
- * releases. Mockito only requires what we actually call.
+ * <p>PR 2 added a fourth constructor argument ({@link EmailVerificationService})
+ * so that {@code register()} can issue the initial email-verification OTP
+ * inside the same transaction as the identity row. This test mocks that
+ * dependency and verifies the OTP issuance happens when it should.
  *
- * The identity-issuance save path is a bit awkward to mock because the
- * service calls saveAndFlush twice: once to create the row, once to set the
- * App Identity Number. We use an answer that simulates the JPA-assigned UUID
- * on the first save and returns the same instance on the second.
+ * <p>PR 2 also added two duplicate-prevention checks (unique email, unique
+ * normalized name + DOB). Those are verified here.
  */
 class IdentityRegistrationServiceImplTest {
 
     private IdentityRegistrationRepository repository;
+    private EmailVerificationService emailVerificationService;
     private IdentityRegistrationServiceImpl service;
     private Clock clock;
 
     @BeforeEach
     void setUp() {
         repository = Mockito.mock(IdentityRegistrationRepository.class);
+        emailVerificationService = Mockito.mock(EmailVerificationService.class);
         clock = Clock.fixed(Instant.parse("2027-01-01T00:00:00Z"), ZoneOffset.UTC);
-        service = new IdentityRegistrationServiceImpl(repository, new SecureRandom(), clock);
+        service = new IdentityRegistrationServiceImpl(
+                repository, new SecureRandom(), clock, emailVerificationService);
 
-        // Simulate @GeneratedValue(strategy = UUID) by assigning a fresh UUID on
-        // the first save, then returning the same instance on subsequent saves.
+        // Duplicate checks: none by default. Individual tests override.
+        when(repository.existsByEmail(anyString())).thenReturn(false);
+        when(repository.existsByNormalizedNameAndDateOfBirth(anyString(), any()))
+                .thenReturn(false);
+
+        // Simulate @GeneratedValue(strategy = UUID): assign a UUID on first save.
         when(repository.saveAndFlush(any(IdentityRegistration.class)))
                 .thenAnswer(invocation -> {
                     IdentityRegistration entity = invocation.getArgument(0);
@@ -61,7 +68,6 @@ class IdentityRegistrationServiceImplTest {
                     }
                     return entity;
                 });
-        // No collisions in tests by default. Individual tests can override.
         when(repository.existsByAppIdentityNumber(ArgumentMatchers.anyString()))
                 .thenReturn(false);
     }
@@ -77,12 +83,16 @@ class IdentityRegistrationServiceImplTest {
         assertTrue(resp.appIdentityNumber().startsWith("AIN-"),
                 "expected AIN- prefix, got: " + resp.appIdentityNumber());
         assertEquals(14, resp.appIdentityNumber().length(), "AIN- plus 10 chars = 14");
-        assertEquals("ACTIVE", resp.status());
+        // PR 2: new registrations are PENDING_EMAIL_VERIFICATION, not ACTIVE.
+        assertEquals("PENDING_EMAIL_VERIFICATION", resp.status());
+
+        // PR 2: initial OTP must be issued exactly once.
+        Mockito.verify(emailVerificationService, Mockito.times(1))
+                .issueInitialOtp(any(IdentityRegistration.class), anyString());
     }
 
     @Test
     void rejectsApplicantUnderEighteen() {
-        // On 2027-01-01, someone born 2010-01-02 is 16 years, 11 months, 30 days old.
         IdentityRegistrationRequest req = validRequest(LocalDate.of(2010, 1, 2));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
@@ -92,11 +102,12 @@ class IdentityRegistrationServiceImplTest {
 
         Mockito.verify(repository, Mockito.never())
                 .saveAndFlush(any(IdentityRegistration.class));
+        Mockito.verify(emailVerificationService, Mockito.never())
+                .issueInitialOtp(any(), anyString());
     }
 
     @Test
     void acceptsApplicantExactlyEighteenOnRegistrationDay() {
-        // Born 2009-01-01, today 2027-01-01: exactly 18.
         IdentityRegistrationRequest req = validRequest(LocalDate.of(2009, 1, 1));
         IdentityRegistrationResponse resp = service.register(req, "corr-3");
         assertNotNull(resp.appIdentityNumber());
@@ -104,7 +115,6 @@ class IdentityRegistrationServiceImplTest {
 
     @Test
     void rejectsApplicantOneDayShortOfEighteen() {
-        // Born 2009-01-02, today 2027-01-01: 17 years, 364 days.
         IdentityRegistrationRequest req = validRequest(LocalDate.of(2009, 1, 2));
         assertThrows(IllegalArgumentException.class,
                 () -> service.register(req, "corr-4"));
@@ -122,9 +132,8 @@ class IdentityRegistrationServiceImplTest {
                 "selfie://abc"
         );
 
-        IdentityRegistrationResponse resp = service.register(req, "corr-5");
+        service.register(req, "corr-5");
 
-        // Capture the entity passed to the first saveAndFlush and assert its fields.
         ArgumentCaptor<IdentityRegistration> captor =
                 ArgumentCaptor.forClass(IdentityRegistration.class);
         Mockito.verify(repository, Mockito.atLeastOnce())
@@ -138,7 +147,6 @@ class IdentityRegistrationServiceImplTest {
 
     @Test
     void issuedNumberRetriesOnCollisionThenSucceeds() {
-        // Simulate one collision, then success.
         when(repository.existsByAppIdentityNumber(ArgumentMatchers.anyString()))
                 .thenReturn(true)
                 .thenReturn(false);
@@ -151,11 +159,47 @@ class IdentityRegistrationServiceImplTest {
     @Test
     void failsAfterTooManyCollisions() {
         when(repository.existsByAppIdentityNumber(ArgumentMatchers.anyString()))
-                .thenReturn(true); // always collide
+                .thenReturn(true);
 
         IdentityRegistrationRequest req = validRequest(LocalDate.of(1990, 5, 10));
         assertThrows(IllegalStateException.class,
                 () -> service.register(req, "corr-7"));
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // PR 2: duplicate prevention
+    // ─────────────────────────────────────────────────────────
+
+    @Test
+    void rejectsDuplicateEmail() {
+        when(repository.existsByEmail("test@example.com")).thenReturn(true);
+
+        IdentityRegistrationRequest req = validRequest(LocalDate.of(1990, 5, 10));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.register(req, "corr-dup-email"));
+        assertTrue(ex.getMessage().toLowerCase().contains("email"),
+                "expected email-related message, got: " + ex.getMessage());
+
+        // Duplicate rejected before persistence and before OTP issuance.
+        Mockito.verify(repository, Mockito.never())
+                .saveAndFlush(any(IdentityRegistration.class));
+        Mockito.verify(emailVerificationService, Mockito.never())
+                .issueInitialOtp(any(), anyString());
+    }
+
+    @Test
+    void rejectsDuplicateNameAndDob() {
+        when(repository.existsByNormalizedNameAndDateOfBirth(anyString(), any()))
+                .thenReturn(true);
+
+        IdentityRegistrationRequest req = validRequest(LocalDate.of(1990, 5, 10));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.register(req, "corr-dup-name"));
+        assertTrue(ex.getMessage().toLowerCase().contains("name"),
+                "expected name-related message, got: " + ex.getMessage());
+
+        Mockito.verify(emailVerificationService, Mockito.never())
+                .issueInitialOtp(any(), anyString());
     }
 
     private IdentityRegistrationRequest validRequest(LocalDate dob) {
@@ -170,10 +214,6 @@ class IdentityRegistrationServiceImplTest {
         );
     }
 
-    /**
-     * Sets the private id field on the entity, simulating what JPA would do.
-     * Kept inside this test class; production code never does this.
-     */
     private static void setId(IdentityRegistration entity, UUID id) {
         try {
             Field f = IdentityRegistration.class.getDeclaredField("id");

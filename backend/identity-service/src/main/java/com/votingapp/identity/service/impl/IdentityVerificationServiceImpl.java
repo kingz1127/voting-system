@@ -43,11 +43,13 @@ public class IdentityVerificationServiceImpl implements IdentityVerificationServ
 
         IdentityRegistration record = found.get();
 
-        // Hard gate: identities that have not verified their email cannot
-        // proceed to voter registration. This is prompt §4's requirement that
-        // "never grant voting eligibility based only on an email verification
-        // event" — the inverse: no voting eligibility without email verification.
+        // PR 2 gate: identity must have verified its email before name
+        // comparison. This ensures the name on file is more likely to be
+        // the same person's real name (they have access to the email that
+        // was set at registration).
         if (record.getStatus() == IdentityStatus.PENDING_EMAIL_VERIFICATION) {
+            log.info("Identity verification: EMAIL_NOT_VERIFIED for AIN={}",
+                    request.appIdentityNumber());
             return new IdentityVerificationResponse(
                     IdentityVerificationDecision.EMAIL_NOT_VERIFIED,
                     false,
@@ -55,12 +57,21 @@ public class IdentityVerificationServiceImpl implements IdentityVerificationServ
         }
 
         boolean nameMatch = normalizedEquals(record.getFullName(), request.fullName());
-        // ... rest unchanged
 
-        // NOTE: facial comparison is not implemented. The selfieRef is accepted
-        // but not analyzed. Real facial verification requires a third-party
-        // provider (AWS Rekognition, Azure Face, or equivalent). Until then,
-        // every name-matching application is routed to manual review.
+        if (!nameMatch) {
+            log.info("Identity verification: NAME_MISMATCH for AIN={}",
+                    request.appIdentityNumber());
+            return new IdentityVerificationResponse(
+                    IdentityVerificationDecision.NAME_MISMATCH,
+                    false,
+                    "The submitted name does not match the identity record");
+        }
+
+        // NOTE: facial comparison is not implemented. The selfieRef is
+        // accepted but not analyzed. Real facial verification requires a
+        // third-party provider (AWS Rekognition, Azure Face, or equivalent).
+        // Until then, every name-matching application is routed to manual
+        // review.
         log.info("Identity verification: MANUAL_REVIEW for AIN={} (facial match not implemented)",
                 request.appIdentityNumber());
         return new IdentityVerificationResponse(
@@ -69,20 +80,6 @@ public class IdentityVerificationServiceImpl implements IdentityVerificationServ
                 "Name matches. Facial verification is not implemented; route to manual review.");
     }
 
-    /**
-     * Normalized comparison: trim, collapse internal whitespace, NFD-normalize
-     * to strip combining diacritics, uppercase for case-insensitivity.
-     *
-     * This handles the common real-world cases:
-     *   "Ada Nwosu"     == "ada  nwosu"
-     *   "Chinwe Okeke"  == "Chinwé Okeke"
-     *   "Muhammad Ali"  == "MUHAMMAD ALI"
-     *
-     * It does NOT handle legitimate name variants (Ada vs Adaeze, Muhammad
-     * vs Mohammed). Those require fuzzy matching or a name-equivalence
-     * provider, and they are exactly why the decision is MANUAL_REVIEW and
-     * not a hard rejection.
-     */
     private static boolean normalizedEquals(String a, String b) {
         if (a == null || b == null) {
             return false;

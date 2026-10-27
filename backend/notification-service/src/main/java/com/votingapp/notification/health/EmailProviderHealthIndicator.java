@@ -50,7 +50,7 @@ public class EmailProviderHealthIndicator implements HealthIndicator {
     public EmailProviderHealthIndicator(
             EmailProperties properties,
             @Value("${spring.mail.host}") String smtpHost,
-            @Value("${spring.mail.port:587}") int smtpPort,
+            @Value("${spring.mail.port:2525}") int smtpPort,
             @Value("${spring.mail.username:}") String smtpUser,
             @Value("${spring.mail.password:}") String smtpPass) {
         this.properties = properties;

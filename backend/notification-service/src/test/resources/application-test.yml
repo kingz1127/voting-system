@@ -1,0 +1,26 @@
+app:
+  email:
+    provider: smtp
+    from-address: noreply@test.local
+    from-name: Test App
+    reply-to: reply@test.local
+    frontend-base-url: http://localhost:3000
+    support-address: support@test.local
+    application-public-name: Test App
+
+spring:
+  kafka:
+    bootstrap-servers: ${spring.embedded.kafka.brokers:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    admin:
+      auto-create: false
+      fail-fast: false
+    listener:
+      auto-startup: false
+
+logging:
+  level:
+    root: WARN
+    com.votingapp: INFO

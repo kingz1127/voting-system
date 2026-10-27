@@ -128,17 +128,17 @@ services:
     ports:
       - "${AUTH_PORT}:${AUTH_PORT}"
     depends_on:
-      postgres:         { condition: service_healthy }
-      redis:            { condition: service_healthy }
-      kafka:            { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
       identity-service: { condition: service_healthy }
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:${AUTH_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:${AUTH_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 20
       start_period: 60s
-    networks: [voting-net]
+    networks: [ voting-net ]
 
   election-service:
     build:
@@ -439,14 +439,14 @@ services:
       redis: { condition: service_healthy }
       identity-service: { condition: service_healthy }
       auth-service: { condition: service_healthy }
-      election-service: { condition: service_healthy }
-      candidate-service: { condition: service_healthy }
-      voter-service: { condition: service_healthy }
-      ballot-service: { condition: service_healthy }
-      tally-service: { condition: service_healthy }
-      live-results-service: { condition: service_healthy }
-      notification-service: { condition: service_healthy }
-      audit-service: { condition: service_healthy }
+      election-service: { condition: service_started }
+      candidate-service: { condition: service_started }
+      voter-service: { condition: service_started }
+      ballot-service: { condition: service_started }
+      tally-service: { condition: service_started }
+      live-results-service: { condition: service_started }
+      notification-service: { condition: service_started }
+      audit-service: { condition: service_started }
     healthcheck:
       test: [ "CMD-SHELL", "wget -qO- http://localhost:${GATEWAY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
       interval: 10s

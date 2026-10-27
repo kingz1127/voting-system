@@ -23,16 +23,8 @@ import java.util.UUID;
  * <p>Deliberately does NOT store the notification body. OTPs, password reset
  * links, and similar sensitive content never touch this table.
  *
- * <p>Retry pipeline: a notification in RETRY_SCHEDULED status with
- * nextRetryAt <= now is picked up by RetryScheduler and re-dispatched. The
- * attemptCount field increments on every attempt. Once attemptCount reaches
- * maxAttempts, the notification transitions to FAILED and no further retry
- * is attempted.
- *
- * <p>failureCategory distinguishes transient failures (network blip, 4xx
- * provider error, temporary rate limit) from permanent ones (invalid
- * recipient, bad credentials, sender not verified). Permanent failures skip
- * the retry pipeline entirely.
+ * <p>PR 1 (Scope B) extended this entity with retry tracking, failure
+ * categorisation, and optimistic locking. See {@code V2__extend_notification_log.sql}.
  */
 @Entity
 @Table(
@@ -40,14 +32,12 @@ import java.util.UUID;
         indexes = {
                 @Index(name = "idx_notification_log_recipient", columnList = "recipient"),
                 @Index(name = "idx_notification_log_status", columnList = "status"),
-                @Index(name = "idx_notification_log_created_at", columnList = "created_at"),
-                @Index(name = "idx_notification_log_next_retry", columnList = "status, next_retry_at")
+                @Index(name = "idx_notification_log_created_at", columnList = "created_at")
         }
 )
 public class NotificationLog {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
@@ -93,11 +83,6 @@ public class NotificationLog {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    /**
-     * Optimistic locking. The retry scheduler and any concurrent dispatch
-     * attempt on the same row will fail one of them rather than silently
-     * double-dispatch.
-     */
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -160,8 +145,34 @@ public class NotificationLog {
         return s.length() > 500 ? s.substring(0, 500) : s;
     }
 
-    // Getters omitted for brevity in this message — will be included in the full file.
-    // (id, recipient, type, channel, status, attemptCount, maxAttempts,
-    //  failureCategory, errorMessage, providerMessageId, nextRetryAt, sentAt,
-    //  lastAttemptAt, createdAt, version)
+    // ───── Getters ─────
+
+    public UUID getId() { return id; }
+    public String getRecipient() { return recipient; }
+    public NotificationType getType() { return type; }
+    public NotificationChannel getChannel() { return channel; }
+    public NotificationStatus getStatus() { return status; }
+    public int getAttemptCount() { return attemptCount; }
+    public int getMaxAttempts() { return maxAttempts; }
+    public String getFailureCategory() { return failureCategory; }
+    public String getErrorMessage() { return errorMessage; }
+    public String getProviderMessageId() { return providerMessageId; }
+    public Instant getNextRetryAt() { return nextRetryAt; }
+    public Instant getSentAt() { return sentAt; }
+    public Instant getLastAttemptAt() { return lastAttemptAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public long getVersion() { return version; }
+
+    // ───── Setters (only for fields that must be set after construction) ─────
+
+    /**
+     * Set id explicitly. Required because {@code NotificationLog.id = event.requestId()}
+     * (idempotency), not a JPA-generated UUID. See NotificationDispatcherImpl.
+     */
+    public void setId(UUID id) {
+        if (this.id != null) {
+            throw new IllegalStateException("id is immutable once set");
+        }
+        this.id = id;
+    }
 }

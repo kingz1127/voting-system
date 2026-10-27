@@ -64,6 +64,8 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+  server-url: http://localhost:8080
+
 #  packages-to-scan: com.votingapp.audit.controller
 
 logging:

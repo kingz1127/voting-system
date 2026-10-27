@@ -1,9 +1,11 @@
 package com.votingapp.auth.service;
 
 import com.votingapp.auth.enums.OtpPurpose;
+import com.votingapp.auth.repository.UserAccountRepository;
 import com.votingapp.auth.service.impl.OtpServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -22,6 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Integration-style tests for OtpServiceImpl against a real Redis
+ * container.
+ *
+ * PR 3a added a UserAccountRepository and RateLimitService to the
+ * constructor. These tests mock both — the resendOtp() rate-limit path
+ * is exercised separately in OtpResendTest.
+ */
 @Testcontainers
 class OtpServiceImplTest {
 
@@ -31,6 +41,8 @@ class OtpServiceImplTest {
                     .withExposedPorts(6379);
 
     private StringRedisTemplate template;
+    private UserAccountRepository users;
+    private RateLimitService rateLimit;
     private OtpServiceImpl service;
     private final SecureRandom random = new SecureRandom();
 
@@ -44,8 +56,13 @@ class OtpServiceImplTest {
         template.afterPropertiesSet();
         template.getConnectionFactory().getConnection().serverCommands().flushAll();
 
+        users = Mockito.mock(UserAccountRepository.class);
+        rateLimit = Mockito.mock(RateLimitService.class);
+
         // devLogOtp=true so we can get the plaintext OTP for testing.
-        service = new OtpServiceImpl(template, random, Duration.ofMinutes(5), true);
+        service = new OtpServiceImpl(
+                template, random, users, rateLimit,
+                Duration.ofMinutes(5), true);
     }
 
     @Test
@@ -64,11 +81,8 @@ class OtpServiceImplTest {
         String first = service.issueOtp(userId, OtpPurpose.LOGIN);
         String second = service.issueOtp(userId, OtpPurpose.LOGIN);
 
-        // First code must be rejected now.
         assertThrows(OtpService.OtpInvalidException.class,
                 () -> service.verifyOtp(userId, OtpPurpose.LOGIN, first));
-
-        // Second code works.
         assertDoesNotThrow(() -> service.verifyOtp(userId, OtpPurpose.LOGIN, second));
     }
 
@@ -88,18 +102,14 @@ class OtpServiceImplTest {
         String otp = service.issueOtp(userId, OtpPurpose.LOGIN);
         String wrong = otp.equals("000000") ? "111111" : "000000";
 
-        // Attempts 1-4 return OtpInvalidException.
         for (int i = 1; i <= 4; i++) {
             assertThrows(OtpService.OtpInvalidException.class,
                     () -> service.verifyOtp(userId, OtpPurpose.LOGIN, wrong));
         }
 
-        // The 5th attempt hits the limit and returns OtpAttemptsExceededException.
         assertThrows(OtpService.OtpAttemptsExceededException.class,
                 () -> service.verifyOtp(userId, OtpPurpose.LOGIN, wrong));
 
-        // After the limit is exceeded, the OTP is deleted, so any further attempt
-        // (even with the correct code) reports it as expired.
         assertThrows(OtpService.OtpExpiredException.class,
                 () -> service.verifyOtp(userId, OtpPurpose.LOGIN, otp));
     }
@@ -133,7 +143,6 @@ class OtpServiceImplTest {
     void otpIsHashedInRedis() {
         UUID userId = UUID.randomUUID();
         String otp = service.issueOtp(userId, OtpPurpose.LOGIN);
-        // The stored value must not equal the plaintext OTP.
         String stored = template.opsForValue().get("auth:otp:" + userId + ":LOGIN");
         assertNotNull(stored);
         assertTrue(!stored.equals(otp), "OTP must be stored hashed, not plaintext");
@@ -143,7 +152,8 @@ class OtpServiceImplTest {
     @Test
     void nonDevModeReturnsNullPlaintext() {
         OtpServiceImpl prodSvc = new OtpServiceImpl(
-                template, random, Duration.ofMinutes(5), false);
+                template, random, users, rateLimit,
+                Duration.ofMinutes(5), false);
         UUID userId = UUID.randomUUID();
         assertNull(prodSvc.issueOtp(userId, OtpPurpose.LOGIN));
     }

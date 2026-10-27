@@ -54,6 +54,9 @@ public class UserAccount {
     @Column(name = "app_identity_number", length = 32)
     private String appIdentityNumber;
 
+    @Column(name = "email", length = 320)
+    private String email;
+
     @Column(name = "biometric_enrolled", nullable = false)
     private boolean biometricEnrolled;
 
@@ -77,17 +80,39 @@ public class UserAccount {
     protected UserAccount() {
     }
 
+    /**
+     * Legacy constructor without email. Kept for backward compatibility with
+     * callers that predate the email column. Use the email-bearing constructor
+     * for new code.
+     */
     public UserAccount(String loginId,
                        String passwordHash,
                        UserRole role,
                        AccountStatus status,
                        String appIdentityNumber,
                        Instant now) {
+        this(loginId, passwordHash, role, status, appIdentityNumber, null, now);
+    }
+
+    /**
+     * Full constructor with email.
+     *
+     * @param email contact email. May be null for accounts that predate the
+     *              email column, but new accounts should always set it.
+     */
+    public UserAccount(String loginId,
+                       String passwordHash,
+                       UserRole role,
+                       AccountStatus status,
+                       String appIdentityNumber,
+                       String email,
+                       Instant now) {
         this.loginId = loginId;
         this.passwordHash = passwordHash;
         this.role = role;
         this.status = status;
         this.appIdentityNumber = appIdentityNumber;
+        this.email = email;
         this.biometricEnrolled = false;
         this.failedLoginAttempts = 0;
         this.lockedUntil = null;
@@ -109,6 +134,12 @@ public class UserAccount {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version; }
+    public String getEmail() { return email; }
+
+    public void setEmail(String email, Instant now) {
+        this.email = email;
+        this.updatedAt = now;
+    }
 
     // Mutators
 

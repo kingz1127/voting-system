@@ -44,7 +44,7 @@ spring:
 
   mail:
     host: ${BREVO_SMTP_HOST:smtp-relay.brevo.com}
-    port: ${BREVO_SMTP_PORT:587}
+    port: ${BREVO_SMTP_PORT:2525}
     username: ${BREVO_SMTP_USERNAME:}
     password: ${BREVO_SMTP_PASSWORD:}
 
@@ -70,6 +70,7 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+  server-url: http://localhost:8080
 
 app:
   email:

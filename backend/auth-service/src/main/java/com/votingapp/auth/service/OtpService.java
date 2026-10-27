@@ -45,6 +45,7 @@ public interface OtpService {
      */
     void verifyOtp(UUID userId, OtpPurpose purpose, String submittedCode);
 
+    String resendOtp(UUID userId, OtpPurpose purpose);
     /**
      * Delete any OTP for the given user and purpose. Used when a flow is
      * abandoned or a user logs in successfully via another factor.

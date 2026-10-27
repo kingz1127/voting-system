@@ -59,9 +59,10 @@ management:
 
 springdoc:
   api-docs:
-    enabled: false
+    enabled: true
   swagger-ui:
-    enabled: false
+    enabled: true
+  server-url: http://localhost:8080
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
   packages-to-scan: com.votingapp.auth.controller
@@ -78,6 +79,19 @@ app:
   recovery:
     ttl: P1D
     cooling-off: PT24H
+  super-admin:
+    bootstrap:
+      password: ${SUPER_ADMIN_BOOTSTRAP_PASSWORD:}
+      email: ${SUPER_ADMIN_EMAIL:}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
 
 logging:
   level:

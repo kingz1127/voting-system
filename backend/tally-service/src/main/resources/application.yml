@@ -76,6 +76,7 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+  server-url: http://localhost:8080
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
 

@@ -38,7 +38,7 @@ public interface RecoveryService {
      * @param userEmail email of the user seeking recovery
      * @return recovery id
      */
-    UUID startRecovery(String userEmail);
+    UUID startRecovery(String userEmail, String clientIpHash, String correlationId);
 
     /**
      * Verify the OTP for a recovery. Moves stage from REQUESTED to
@@ -64,7 +64,7 @@ public interface RecoveryService {
      * @return the new session data (device id and user id) that the caller
      *         should use to issue new credentials
      */
-    RecoveryCompletion completeRecovery(UUID recoveryId);
+    RecoveryCompletion completeRecovery(UUID recoveryId, String newPassword);
 
     /**
      * Look up the current stage of a recovery. Returns empty if the recovery

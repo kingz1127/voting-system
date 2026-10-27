@@ -1,6 +1,7 @@
 package com.votingapp.identity.exception;
 
 import com.votingapp.common.dto.ApiErrorResponse;
+import com.votingapp.identity.service.exception.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

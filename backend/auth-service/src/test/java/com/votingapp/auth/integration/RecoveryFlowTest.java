@@ -5,6 +5,8 @@ import com.votingapp.auth.entity.UserAccount;
 import com.votingapp.auth.enums.OtpPurpose;
 import com.votingapp.auth.repository.UserAccountRepository;
 import com.votingapp.auth.service.OtpService;
+import com.votingapp.auth.service.RateLimitService;
+import com.votingapp.auth.service.impl.RateLimitServiceImpl;
 import com.votingapp.common.enums.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +29,9 @@ import org.testcontainers.utility.DockerImageName;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -66,6 +70,7 @@ class RecoveryFlowTest {
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired OtpService otpService;
     @Autowired StringRedisTemplate redisTemplate;
+    @Autowired RateLimitService rateLimitService;
     @Autowired Clock clock;
 
     private UserAccount voter;
@@ -74,19 +79,44 @@ class RecoveryFlowTest {
     void seed() {
         users.deleteAll();
         redisTemplate.getConnectionFactory().getConnection().serverCommands().flushAll();
+        // PR 3a/3b: reset rate-limit buckets between test methods. Tests run
+        // in the same JVM; without this, the recovery-start rate limit
+        // (5/hour per IP) accumulates across methods and causes spurious 404s.
+        if (rateLimitService instanceof RateLimitServiceImpl impl) {
+            impl.clearAllBuckets();
+        }
         voter = users.saveAndFlush(new UserAccount(
-                "voter@example.com", passwordEncoder.encode("pw"), UserRole.VOTER,
-                UserAccount.AccountStatus.ACTIVE, null, Instant.now(clock)));
+                "voter@example.com",                       // loginId
+                passwordEncoder.encode("pw"),
+                UserRole.VOTER,
+                UserAccount.AccountStatus.ACTIVE,
+                null,                                      // appIdentityNumber
+                "voter@example.com",                       // email ← required for recovery
+                Instant.now(clock)));
     }
 
+    // ─────────────────────────────────────────────────────────
+    // PR 3b: anti-enumeration
+    // ─────────────────────────────────────────────────────────
+
     @Test
-    void startWithUnknownEmailReturns400() throws Exception {
-        mockMvc.perform(post("/auth/recovery/start")
+    void startWithUnknownEmailReturns201ToPreventEnumeration() throws Exception {
+        MvcResult result = mockMvc.perform(post("/auth/recovery/start")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "email", "nobody@example.com"))))
-                .andExpect(status().isBadRequest());
+                                "email", "nobody-" + UUID.randomUUID() + "@nowhere.example"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        Map<?, ?> body = objectMapper.readValue(
+                result.getResponse().getContentAsString(), Map.class);
+        assertNotNull(body.get("recoveryId"),
+                "unknown-email response must contain a recoveryId (anti-enumeration)");
     }
+
+    // ─────────────────────────────────────────────────────────
+    // Full happy path
+    // ─────────────────────────────────────────────────────────
 
     @Test
     void fullFlowSucceeds() throws Exception {
@@ -97,7 +127,7 @@ class RecoveryFlowTest {
                                 "email", "voter@example.com"))))
                 .andExpect(status().isCreated())
                 .andReturn();
-        Map<String, Object> startBody = objectMapper.readValue(
+        Map<?, ?> startBody = objectMapper.readValue(
                 start.getResponse().getContentAsString(), Map.class);
         String recoveryId = (String) startBody.get("recoveryId");
 
@@ -121,12 +151,18 @@ class RecoveryFlowTest {
                 .andExpect(status().isNoContent());
 
         // 5. Complete (cooling-off is PT0S)
+        // PR 3b: newPassword is required now.
         mockMvc.perform(post("/auth/recovery/complete")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "recoveryId", recoveryId))))
+                                "recoveryId", recoveryId,
+                                "newPassword", "new-password-12345"))))
                 .andExpect(status().isOk());
     }
+
+    // ─────────────────────────────────────────────────────────
+    // Stage enforcement
+    // ─────────────────────────────────────────────────────────
 
     @Test
     void confirmOtpWrongStageReturns409() throws Exception {
@@ -134,8 +170,9 @@ class RecoveryFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "email", "voter@example.com"))))
+                .andExpect(status().isCreated())
                 .andReturn();
-        Map<String, Object> startBody = objectMapper.readValue(
+        Map<?, ?> startBody = objectMapper.readValue(
                 start.getResponse().getContentAsString(), Map.class);
         String recoveryId = (String) startBody.get("recoveryId");
 
@@ -147,7 +184,7 @@ class RecoveryFlowTest {
                                 "otp", otp))))
                 .andExpect(status().isNoContent());
 
-        // Second confirm → wrong stage
+        // Second confirm → wrong stage (409)
         mockMvc.perform(post("/auth/recovery/confirm-otp")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(

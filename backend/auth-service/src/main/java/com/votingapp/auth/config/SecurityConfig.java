@@ -21,18 +21,22 @@ import java.util.Map;
 /**
  * Spring Security configuration.
  *
- * Endpoints are categorized:
- *   - Public: login, refresh, logout, OTP verification, recovery flows,
- *     actuator health/info, Swagger in dev profile.
- *   - Secured: everything else.
- *   - Admin-only: /admin/** requires SUPER_ADMIN or ADMIN (method-level
- *     @PreAuthorize further restricts specific operations to SUPER_ADMIN).
+ * <p>Endpoint categories:
+ * <ul>
+ *   <li>Public: login, refresh, logout, OTP verify, OTP resend, recovery
+ *       flows, actuator health/info, Swagger in dev profile.</li>
+ *   <li>Internal: endpoints under /internal/** use X-Service-Token
+ *       validated inside the controller. Gateway must not route /internal
+ *       publicly. Fail-closed if the token is not configured.</li>
+ *   <li>Admin-only: /admin/** requires SUPER_ADMIN or ADMIN at the framework
+ *       level; method-level @PreAuthorize further restricts specific
+ *       operations.</li>
+ *   <li>Everything else: authenticated.</li>
+ * </ul>
  *
- * Stateless: no HTTP session, no cookies. Tokens are the only credential.
- * CSRF disabled because we do not use cookies.
- * CORS: not enabled yet — the React Native client is a native app and does
- * not need CORS. When the API Gateway arrives (Batch 9), CORS is configured
- * there for any web client.
+ * <p>Stateless: no HTTP session, no cookies. Tokens are the only credential.
+ * CSRF disabled because we do not use cookies. CORS is configured at the
+ * gateway for any browser client.
  */
 @Configuration
 @EnableMethodSecurity
@@ -56,8 +60,8 @@ public class SecurityConfig {
                         // Actuator
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
 
-                        // Swagger (dev profile only — the endpoints exist but are only
-                        // exposed when springdoc is enabled)
+                        // Swagger (dev profile only — endpoints exist but springdoc
+                        // is disabled outside dev)
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
                         // Public auth flows
@@ -65,13 +69,20 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/otp/verify").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/otp/resend").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/recovery/**").permitAll()
 
-                        // Admin endpoints — at minimum require ADMIN or SUPER_ADMIN.
-                        // Method-level @PreAuthorize further restricts per operation.
+                        // Internal service-to-service endpoints. Auth is enforced
+                        // INSIDE the controller via X-Service-Token. Fail-closed
+                        // if the token is not configured (returns 401).
+                        // The gateway must not route /internal publicly.
+                        .requestMatchers("/internal/**").permitAll()
+
+                        // Admin endpoints — framework-level check.
+                        // Method-level @PreAuthorize further restricts.
                         .requestMatchers("/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
-                        // Everything else requires an authenticated caller
+                        // Everything else requires authentication.
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex
@@ -85,8 +96,8 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private void writeProblem(HttpServletResponse res, int status, String title, String detail, String path)
-            throws IOException {
+    private void writeProblem(HttpServletResponse res, int status, String title,
+                              String detail, String path) throws IOException {
         ApiErrorResponse body = new ApiErrorResponse(
                 "about:blank", title, status, detail, path, Instant.now(), null, Map.of());
         res.setStatus(status);

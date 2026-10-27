@@ -4,12 +4,20 @@ import com.votingapp.auth.entity.UserAccount;
 import com.votingapp.auth.enums.OtpPurpose;
 import com.votingapp.auth.enums.RecoveryStage;
 import com.votingapp.auth.repository.UserAccountRepository;
+import com.votingapp.auth.security.RateLimitBuckets;
+import com.votingapp.auth.service.DeviceSessionService;
 import com.votingapp.auth.service.OtpService;
+import com.votingapp.auth.service.RateLimitService;
 import com.votingapp.auth.service.RecoveryService;
+import com.votingapp.auth.util.Sha256;
+import com.votingapp.common.constants.KafkaTopics;
+import com.votingapp.common.events.NotificationRequestedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -36,6 +44,10 @@ public class RecoveryServiceImpl implements RecoveryService {
     private final StringRedisTemplate redis;
     private final OtpService otpService;
     private final UserAccountRepository users;
+    private final DeviceSessionService sessionService;
+    private final PasswordEncoder passwordEncoder;
+    private final RateLimitService rateLimit;
+    private final KafkaTemplate<String, Object> kafka;
     private final Clock clock;
     private final Duration recoveryTtl;
     private final Duration coolingOff;
@@ -43,6 +55,10 @@ public class RecoveryServiceImpl implements RecoveryService {
     public RecoveryServiceImpl(StringRedisTemplate redis,
                                OtpService otpService,
                                UserAccountRepository users,
+                               DeviceSessionService sessionService,
+                               PasswordEncoder passwordEncoder,
+                               RateLimitService rateLimit,
+                               KafkaTemplate<String, Object> kafka,
                                Clock clock,
                                @Value("${app.recovery.ttl:P1D}") Duration recoveryTtl,
                                @Value("${app.recovery.cooling-off:PT24H}") Duration coolingOff) {
@@ -55,25 +71,58 @@ public class RecoveryServiceImpl implements RecoveryService {
         this.redis = redis;
         this.otpService = otpService;
         this.users = users;
+        this.sessionService = sessionService;
+        this.passwordEncoder = passwordEncoder;
+        this.rateLimit = rateLimit;
+        this.kafka = kafka;
         this.clock = clock;
         this.recoveryTtl = recoveryTtl;
         this.coolingOff = coolingOff;
     }
 
     @Override
-    public UUID startRecovery(String userEmail) {
+    public UUID startRecovery(String userEmail, String clientIpHash, String correlationId) {
         if (userEmail == null || userEmail.isBlank()) {
             throw new IllegalArgumentException("userEmail is required");
         }
-        UserAccount user = users.findByLoginId(userEmail)
-                .orElseThrow(() -> new IllegalArgumentException("No account with that email"));
+
+        // 1. Rate limit per IP. Runs BEFORE the email lookup so an attacker
+        //    cannot enumerate accounts by rate-limiter timing differences.
+        RateLimitBuckets.Bucket ipBucket = RateLimitBuckets.RECOVERY_START_IP;
+        rateLimit.tryAcquireOrThrow(
+                ipBucket.key(clientIpHash == null ? "" : clientIpHash),
+                ipBucket.capacity(),
+                ipBucket.refill());
+
+        // 2. Look up by email, not by loginId. Recovery is email-based.
+        Optional<UserAccount> userOpt = users.findByEmail(userEmail.trim().toLowerCase());
 
         UUID recoveryId = UUID.randomUUID();
         Instant now = Instant.now(clock);
 
+        if (userOpt.isEmpty()) {
+            // Anti-enumeration: return a UUID that looks real but corresponds
+            // to no recovery record. Subsequent confirm-otp calls fail with
+            // "recovery not found" (same as expired recovery).
+            log.info("Recovery start: no account for email (anti-enumeration), correlationId={}",
+                    correlationId);
+            return recoveryId;
+        }
+
+        UserAccount user = userOpt.get();
+
+        // 3. Rate limit per user. Do this only after email lookup — if the
+        //    user does not exist, the IP limit above already applies.
+        RateLimitBuckets.Bucket userBucket = RateLimitBuckets.RECOVERY_START_USER;
+        rateLimit.tryAcquireOrThrow(
+                userBucket.key(user.getId().toString()),
+                userBucket.capacity(),
+                userBucket.refill());
+
+        // 4. Create the recovery record.
         Map<String, String> record = new HashMap<>();
         record.put(K_USER_ID, user.getId().toString());
-        record.put(K_EMAIL, userEmail);
+        record.put(K_EMAIL, user.getEmail() == null ? "" : user.getEmail());
         record.put(K_STAGE, RecoveryStage.REQUESTED.name());
         record.put(K_CREATED, Long.toString(now.toEpochMilli()));
 
@@ -81,17 +130,30 @@ public class RecoveryServiceImpl implements RecoveryService {
         redis.opsForHash().putAll(key, record);
         redis.expire(key, recoveryTtl);
 
-        // Issue the OTP. In dev mode with AUTH_DEV_LOG_OTP=true, the plaintext
-        // is logged. In production, the notification service (Batch 8) sends
-        // it by email.
+        // 5. Issue the OTP.
         otpService.issueOtp(user.getId(), OtpPurpose.RECOVERY);
 
-        log.info("Recovery started: recoveryId={} userId={}", recoveryId, user.getId());
+        // 6. Publish the RECOVERY_ALERT notification. This is the "someone
+        //    initiated recovery on your account" email. Separate from the
+        //    OTP delivery which happens via otpService.issueOtp → its own
+        //    notification event.
+        publishRecoveryAlert(user, recoveryId);
+
+        log.info("Recovery started: recoveryId={} userId={} correlationId={}",
+                recoveryId, user.getId(), correlationId);
         return recoveryId;
     }
 
     @Override
     public void confirmOtp(UUID recoveryId, String otp) {
+        // Rate limit BEFORE loading or checking the OTP. Same
+        // rate-limit-first rationale as startRecovery.
+        RateLimitBuckets.Bucket bucket = RateLimitBuckets.RECOVERY_OTP;
+        rateLimit.tryAcquireOrThrow(
+                bucket.key(recoveryId == null ? "" : recoveryId.toString()),
+                bucket.capacity(),
+                bucket.refill());
+
         RecoveryInfo info = loadOrThrow(recoveryId);
         if (info.stage() != RecoveryStage.REQUESTED) {
             throw new RecoveryStageException(
@@ -113,11 +175,6 @@ public class RecoveryServiceImpl implements RecoveryService {
                     "Recovery is at stage " + info.stage() + ", expected OTP_VERIFIED");
         }
 
-        // NOTE: this method does not verify biometrics. It trusts that the
-        // caller (React Native client + future server-side challenge
-        // verification) has done so. See ADR-011. When challenge-response is
-        // implemented, this method will take and verify a signed challenge.
-
         Instant now = Instant.now(clock);
         Instant coolingEnds = now.plus(coolingOff);
 
@@ -127,7 +184,6 @@ public class RecoveryServiceImpl implements RecoveryService {
         update.put(K_COOLING_END, Long.toString(coolingEnds.toEpochMilli()));
         update.put(K_NEW_DEVICE, newDeviceId);
         redis.opsForHash().putAll(key, update);
-        // Keep the TTL at least as long as the cooling-off window.
         redis.expire(key, recoveryTtl.plus(coolingOff));
 
         log.info("Recovery biometric confirmed: recoveryId={} coolingOffEndsAt={}",
@@ -135,7 +191,11 @@ public class RecoveryServiceImpl implements RecoveryService {
     }
 
     @Override
-    public RecoveryCompletion completeRecovery(UUID recoveryId) {
+    public RecoveryCompletion completeRecovery(UUID recoveryId, String newPassword) {
+        if (newPassword == null || newPassword.isBlank()) {
+            throw new IllegalArgumentException("newPassword is required");
+        }
+
         RecoveryInfo info = loadOrThrow(recoveryId);
         if (info.stage() != RecoveryStage.COOLING_OFF) {
             throw new RecoveryStageException(
@@ -153,8 +213,25 @@ public class RecoveryServiceImpl implements RecoveryService {
         Map<Object, Object> raw = redis.opsForHash().entries(key(recoveryId));
         String newDeviceId = (String) raw.get(K_NEW_DEVICE);
 
+        // 1. Reset the password.
+        UserAccount user = users.findById(info.userId())
+                .orElseThrow(() -> new RecoveryNotFoundException(
+                        "User account no longer exists"));
+        String newHash = passwordEncoder.encode(newPassword);
+        user.setPasswordHash(newHash, now);
+        user.resetFailedLogins(now);  // clear any lockout that accumulated
+        users.save(user);
+
+        // 2. Invalidate all sessions. Defence in depth: the cooling-off
+        //    window should make this unnecessary, but if an attacker still
+        //    has a valid refresh token from before recovery, this closes it.
+        sessionService.deleteAllSessionsForUser(user.getId());
+
+        // 3. Cleanup recovery state.
         redis.delete(key(recoveryId));
-        log.info("Recovery completed: recoveryId={} userId={}", recoveryId, info.userId());
+
+        log.info("Recovery completed: recoveryId={} userId={} passwordReset=true sessionsInvalidated=true",
+                recoveryId, user.getId());
 
         return new RecoveryCompletion(info.userId(), info.userEmail(), newDeviceId);
     }
@@ -196,6 +273,37 @@ public class RecoveryServiceImpl implements RecoveryService {
         otpService.clearOtp(info.userId(), OtpPurpose.RECOVERY);
         redis.delete(key(recoveryId));
         log.info("Recovery cancelled: recoveryId={}", recoveryId);
+    }
+
+    private void publishRecoveryAlert(UserAccount user, UUID recoveryId) {
+        if (user.getEmail() == null) {
+            // No email on file — cannot notify. Log and continue.
+            // This can happen for accounts created before the email
+            // column existed (only the legacy superadmin row).
+            log.warn("Recovery alert not sent: user {} has no email on file", user.getId());
+            return;
+        }
+        try {
+            NotificationRequestedEvent event = new NotificationRequestedEvent(
+                    UUID.randomUUID(),
+                    user.getEmail(),
+                    "RECOVERY_ALERT",
+                    "EMAIL",
+                    Map.of(
+                            "recoveryId", recoveryId.toString(),
+                            "requestedAt", Instant.now(clock).toString(),
+                            "coolingOffHours", String.valueOf(coolingOff.toHours())
+                    ),
+                    Instant.now(clock)
+            );
+            kafka.send(KafkaTopics.NOTIFICATION_REQUESTED, user.getId().toString(), event);
+        } catch (RuntimeException e) {
+            // Do not fail the recovery because the alert email could not be
+            // published. The recovery state and OTP are already in place.
+            // Log for operational visibility.
+            log.warn("Failed to publish RECOVERY_ALERT for recovery {}: {}",
+                    recoveryId, e.getMessage());
+        }
     }
 
     private RecoveryInfo loadOrThrow(UUID recoveryId) {

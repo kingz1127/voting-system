@@ -2,13 +2,13 @@ package com.votingapp.notification.service.impl;
 
 import com.votingapp.notification.config.EmailProperties;
 import com.votingapp.notification.service.TemplateRenderer;
+import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
-import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
+import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
-import jakarta.annotation.PostConstruct;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -21,13 +21,20 @@ import java.util.Map;
  * Both must exist; a missing text template is a startup error if a
  * corresponding html template is present, because the prompt §6 requires
  * plaintext alternatives.
+ *
+ * <p>Uses {@link SpringTemplateEngine} (SpEL-based), not the bare
+ * {@code TemplateEngine} (OGNL-based). Spring Boot 3 / Spring Framework 6
+ * does not ship a compatible OGNL version, so OGNL would fail at runtime.
  */
 @Service
 public class ThymeleafTemplateRenderer implements TemplateRenderer {
 
+    private static final String SUBJECT_MARKER_OPEN = "<!-- subject:";
+    private static final String SUBJECT_MARKER_CLOSE = "-->";
+
     private final EmailProperties properties;
-    private final TemplateEngine htmlEngine = new TemplateEngine();
-    private final TemplateEngine textEngine = new TemplateEngine();
+    private final SpringTemplateEngine htmlEngine = new SpringTemplateEngine();
+    private final SpringTemplateEngine textEngine = new SpringTemplateEngine();
 
     public ThymeleafTemplateRenderer(EmailProperties properties) {
         this.properties = properties;
@@ -58,8 +65,6 @@ public class ThymeleafTemplateRenderer implements TemplateRenderer {
         if (variables != null) {
             model.putAll(variables);
         }
-        // Inject standard variables available to all templates. These are
-        // NOT derived from user input and are safe to render into HTML.
         model.put("appName", properties.applicationPublicName());
         model.put("supportAddress", properties.supportAddress());
         model.put("frontendBaseUrl", properties.frontendBaseUrl());
@@ -70,28 +75,27 @@ public class ThymeleafTemplateRenderer implements TemplateRenderer {
         String html = htmlEngine.process(templateName, ctx);
         String text = textEngine.process(templateName, ctx);
 
-        // The subject line is stored in the template as an HTML comment
-        // (<!-- subject: ... -->) at the top of the .html file. This keeps
-        // subject and body co-located without needing a third template.
-        String subject = extractSubject(html);
-
-        return new Rendered(html, text, subject);
-    }
-
-    private static String extractSubject(String html) {
-        int start = html.indexOf("<!-- subject:");
-        if (start < 0) {
+        // Extract the subject from the <!-- subject: ... --> marker, then
+        // strip the marker from the rendered HTML. SpringTemplateEngine
+        // preserves HTML comments by default (unlike the OGNL-based engine).
+        int markerStart = html.indexOf(SUBJECT_MARKER_OPEN);
+        if (markerStart < 0) {
             throw new IllegalStateException(
-                    "Template is missing subject marker <!-- subject: ... -->");
+                    "Template is missing subject marker " + SUBJECT_MARKER_OPEN + " ... -->");
         }
-        int end = html.indexOf("-->", start);
-        if (end < 0) {
+        int markerEnd = html.indexOf(SUBJECT_MARKER_CLOSE, markerStart);
+        if (markerEnd < 0) {
             throw new IllegalStateException("Malformed subject marker in template");
         }
-        String marker = html.substring(start + 13, end).trim();
-        if (marker.isEmpty()) {
+        String subject = html
+                .substring(markerStart + SUBJECT_MARKER_OPEN.length(), markerEnd)
+                .trim();
+        if (subject.isEmpty()) {
             throw new IllegalStateException("Empty subject in template");
         }
-        return marker;
+        html = html.substring(0, markerStart)
+                + html.substring(markerEnd + SUBJECT_MARKER_CLOSE.length());
+
+        return new Rendered(html.trim(), text, subject);
     }
 }

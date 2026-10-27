@@ -1,0 +1,72 @@
+package com.votingapp.auth.controller;
+
+import com.votingapp.auth.dto.HasScopeResponse;
+import com.votingapp.auth.enums.AdminScopeType;
+import com.votingapp.auth.internal.InternalServiceTokenValidator;
+import com.votingapp.auth.service.AdminAssignmentService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.UUID;
+
+/**
+ * INTERNAL endpoint. Used by candidate-service (and later voter-service,
+ * ballot-service) to verify that a given admin is scoped to a given
+ * office/jurisdiction before performing a scoped operation.
+ *
+ * <p>Authentication: X-Service-Token header matching
+ * app.internal.service-token. Fail-closed if the token is not configured.
+ *
+ * <p>This endpoint is separate from the interactive
+ * {@code /admin/assignments/{adminId}/has-scope} endpoint. That one is
+ * SUPER_ADMIN-only. This one is service-token-only. Keeping them separate
+ * makes the auth model trivial to reason about.
+ *
+ * <p>The gateway must NOT route {@code /internal/**} publicly. See
+ * api-gateway routes — there is no /internal route, and the gateway's
+ * SecurityConfig rejects it.
+ */
+@RestController
+@RequestMapping(path = "/internal", produces = MediaType.APPLICATION_JSON_VALUE)
+@Tag(name = "Internal — Admin Scope",
+        description = "Service-to-service admin scope check. Never expose publicly.")
+public class InternalAdminScopeController {
+
+    private final AdminAssignmentService service;
+    private final InternalServiceTokenValidator tokenValidator;
+
+    public InternalAdminScopeController(
+            AdminAssignmentService service,
+            InternalServiceTokenValidator tokenValidator) {
+        this.service = service;
+        this.tokenValidator = tokenValidator;
+    }
+
+    @GetMapping(path = "/has-scope")
+    @Operation(
+            summary = "Check if an admin has a specific scope assignment (internal)",
+            description = "Requires X-Service-Token. Used by candidate-service."
+    )
+    public HasScopeResponse hasScope(
+            @RequestParam UUID adminId,
+            @RequestParam AdminScopeType scopeType,
+            @RequestParam String scopeValue,
+            HttpServletRequest request) {
+
+        if (!tokenValidator.isValid(request)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Invalid or missing service token");
+        }
+
+        boolean has = service.isAdminScopedTo(adminId, scopeType, scopeValue);
+        return new HasScopeResponse(has);
+    }
+}

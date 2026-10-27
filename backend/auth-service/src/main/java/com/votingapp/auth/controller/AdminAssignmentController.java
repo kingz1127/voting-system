@@ -7,12 +7,15 @@ import com.votingapp.auth.entity.UserAccount;
 import com.votingapp.auth.security.AuthenticationPrincipal;
 import com.votingapp.auth.security.RequestContext;
 import com.votingapp.auth.service.AdminAssignmentService;
+import com.votingapp.common.enums.UserRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import com.votingapp.auth.dto.HasScopeResponse;
@@ -90,15 +93,8 @@ public class AdminAssignmentController {
     @Operation(
             summary = "Check if an admin has a specific scope assignment",
             description = """
-                    Internal service-to-service endpoint used by candidate-service
-                    (and later voter-service and ballot-service) to verify that
-                    an admin is authorized for a specific scope before performing
-                    a scoped operation.
-
-                    Only SUPER_ADMIN may call this. In production this should be
-                    restricted to services acting with a dedicated SERVICE role,
-                    not to interactive SUPER_ADMIN users. That separation is
-                    introduced in Batch 9 along with the API Gateway.
+                    Interactive SUPER_ADMIN-only check. Service-to-service
+                    callers use GET /internal/has-scope instead.
                     """
     )
     @ApiResponse(responseCode = "200", description = "Result of the scope check")

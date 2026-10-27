@@ -9,8 +9,10 @@ import com.votingapp.auth.dto.RefreshResponse;
 import com.votingapp.auth.entity.UserAccount;
 import com.votingapp.auth.repository.UserAccountRepository;
 import com.votingapp.auth.security.JwtService;
+import com.votingapp.auth.security.RateLimitBuckets;
 import com.votingapp.auth.service.AuthService;
 import com.votingapp.auth.service.DeviceSessionService;
+import com.votingapp.auth.service.RateLimitService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -43,6 +45,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtProperties jwtProperties;
     private final SecureRandom secureRandom;
     private final Clock clock;
+    private final RateLimitService rateLimit;
 
     public AuthServiceImpl(UserAccountRepository users,
                            PasswordEncoder passwordEncoder,
@@ -50,7 +53,7 @@ public class AuthServiceImpl implements AuthService {
                            DeviceSessionService sessionService,
                            JwtProperties jwtProperties,
                            SecureRandom secureRandom,
-                           Clock clock) {
+                           Clock clock, RateLimitService rateLimit) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -58,11 +61,20 @@ public class AuthServiceImpl implements AuthService {
         this.jwtProperties = jwtProperties;
         this.secureRandom = secureRandom;
         this.clock = clock;
+        this.rateLimit = rateLimit;
     }
 
     @Override
     @Transactional
     public LoginResponse login(LoginRequest request) {
+        // Rate limit BEFORE the user lookup. Same anti-enumeration rationale
+        // as OtpServiceImpl.resendOtp.
+        RateLimitBuckets.Bucket bucket = RateLimitBuckets.LOGIN;
+        rateLimit.tryAcquireOrThrow(
+                bucket.key(request.loginId()),
+                bucket.capacity(),
+                bucket.refill());
+
         UserAccount user = users.findByLoginId(request.loginId())
                 .orElseThrow(AuthFailedException::new);
 

@@ -1,118 +1,3 @@
-#spring:
-#  application:
-#    name: api-gateway
-#
-#  cloud:
-#    gateway:
-#      # Route every service by path prefix. Downstream service URLs are
-#      # configurable via environment variables.
-#      routes:
-#        - id: identity-service
-#          uri: ${IDENTITY_SERVICE_URL:http://localhost:8082}
-#          predicates:
-#            - Path=/identity/**
-#
-#        - id: auth-service
-#          uri: ${AUTH_SERVICE_URL:http://localhost:8083}
-#          predicates:
-#            - Path=/auth/**, /admin/**
-#
-#        - id: election-service
-#          uri: ${ELECTION_SERVICE_URL:http://localhost:8084}
-#          predicates:
-#            - Path=/elections/**, /offices/**, /parties/**
-#
-#        - id: candidate-service
-#          uri: ${CANDIDATE_SERVICE_URL:http://localhost:8085}
-#          predicates:
-#            - Path=/candidates/**
-#
-#        - id: voter-service
-#          uri: ${VOTER_SERVICE_URL:http://localhost:8086}
-#          predicates:
-#            - Path=/voters/**
-#
-#        - id: ballot-service
-#          uri: ${BALLOT_SERVICE_URL:http://localhost:8087}
-#          predicates:
-#            - Path=/ballot/**, /votes/**
-#
-#        - id: tally-service
-#          uri: ${TALLY_SERVICE_URL:http://localhost:8088}
-#          predicates:
-#            - Path=/tally/**
-#
-#        - id: live-results-service
-#          uri: ${LIVE_RESULTS_SERVICE_URL:http://localhost:8089}
-#          predicates:
-#            - Path=/live-results/**
-#
-#        - id: notification-service
-#          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8090}
-#          predicates:
-#            - Path=/notifications/**
-#
-#        - id: audit-service
-#          uri: ${AUDIT_SERVICE_URL:http://localhost:8091}
-#          predicates:
-#            - Path=/audit/**
-#
-#  data:
-#    redis:
-#      host: ${REDIS_HOST:localhost}
-#      port: ${REDIS_PORT:6379}
-#      timeout: 2000ms
-#
-#app:
-#  jwt:
-#    secret: ${JWT_SIGNING_KEY:}
-#    issuer: votingapp-auth
-#  rate-limit:
-#    anonymous-per-ip-per-minute: ${RATE_LIMIT_ANON_PER_IP:60}
-#    authenticated-per-user-per-minute: ${RATE_LIMIT_AUTH_PER_USER:120}
-#    login-per-ip-per-minute: ${RATE_LIMIT_LOGIN_PER_IP:10}
-#
-#server:
-#  port: ${GATEWAY_PORT:8080}
-#  error:
-#    include-message: never
-#    include-stacktrace: never
-#
-#management:
-#  endpoints:
-#    web:
-#      exposure:
-#        include: health,info,gateway
-#  endpoint:
-#    health:
-#      probes:
-#        enabled: true
-#    gateway:
-#      enabled: true
-#
-#springdoc:
-#  swagger-ui:
-#    # Swagger is not aggregated at the gateway in 9.1. Individual services
-#    # expose Swagger in the dev profile.
-#    enabled: true
-#
-#logging:
-#  level:
-#    root: INFO
-#    com.votingapp.gateway: INFO
-#    org.springframework.cloud.gateway: INFO
-#
-#---
-#spring:
-#  config:
-#    activate:
-#      on-profile: dev
-#
-#logging:
-#  level:
-#    com.votingapp.gateway: DEBUG
-#    org.springframework.cloud.gateway: DEBUG
-
 
 spring:
   application:
@@ -128,6 +13,7 @@ spring:
             - Path=/identity-service/v3/api-docs
           filters:
             - RewritePath=/identity-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: auth-service-docs
           uri: ${AUTH_SERVICE_URL:http://localhost:8083}
@@ -135,6 +21,7 @@ spring:
             - Path=/auth-service/v3/api-docs
           filters:
             - RewritePath=/auth-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: election-service-docs
           uri: ${ELECTION_SERVICE_URL:http://localhost:8084}
@@ -142,6 +29,7 @@ spring:
             - Path=/election-service/v3/api-docs
           filters:
             - RewritePath=/election-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: candidate-service-docs
           uri: ${CANDIDATE_SERVICE_URL:http://localhost:8085}
@@ -149,6 +37,7 @@ spring:
             - Path=/candidate-service/v3/api-docs
           filters:
             - RewritePath=/candidate-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: voter-service-docs
           uri: ${VOTER_SERVICE_URL:http://localhost:8086}
@@ -156,6 +45,7 @@ spring:
             - Path=/voter-service/v3/api-docs
           filters:
             - RewritePath=/voter-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: ballot-service-docs
           uri: ${BALLOT_SERVICE_URL:http://localhost:8087}
@@ -163,6 +53,7 @@ spring:
             - Path=/ballot-service/v3/api-docs
           filters:
             - RewritePath=/ballot-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: tally-service-docs
           uri: ${TALLY_SERVICE_URL:http://localhost:8088}
@@ -170,6 +61,7 @@ spring:
             - Path=/tally-service/v3/api-docs
           filters:
             - RewritePath=/tally-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: live-results-service-docs
           uri: ${LIVE_RESULTS_SERVICE_URL:http://localhost:8089}
@@ -177,6 +69,7 @@ spring:
             - Path=/live-results-service/v3/api-docs
           filters:
             - RewritePath=/live-results-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: notification-service-docs
           uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8090}
@@ -184,6 +77,7 @@ spring:
             - Path=/notification-service/v3/api-docs
           filters:
             - RewritePath=/notification-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         - id: audit-service-docs
           uri: ${AUDIT_SERVICE_URL:http://localhost:8091}
@@ -191,6 +85,7 @@ spring:
             - Path=/audit-service/v3/api-docs
           filters:
             - RewritePath=/audit-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
 
         # --- Business routes ---
         - id: identity-service

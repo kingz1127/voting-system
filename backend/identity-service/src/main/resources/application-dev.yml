@@ -1,0 +1,19 @@
+app:
+  identity:
+    email-verification:
+      dev-log-otp: true     # Log OTP to identity-service logs in dev only
+
+#      application-dev identity
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+  server-url: http://localhost:8080
+
+logging:
+  level:
+    com.votingapp: DEBUG
+    org.hibernate.SQL: DEBUG

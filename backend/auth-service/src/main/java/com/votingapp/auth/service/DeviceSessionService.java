@@ -64,6 +64,17 @@ public interface DeviceSessionService {
      */
     void deleteSession(UUID sessionId);
 
+
+    /**
+     * Delete all sessions for a user. Used by recovery completion to
+     * invalidate any session that existed before the recovery (defence
+     * in depth — the cooling-off window is meant to make this
+     * unnecessary, but we invalidate anyway).
+     *
+     * <p>No-op if the user has no sessions. Idempotent.
+     */
+    void deleteAllSessionsForUser(UUID userId);
+
     /**
      * Immutable snapshot of session data stored in Redis.
      */

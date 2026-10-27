@@ -1,9 +1,12 @@
 package com.votingapp.auth.controller;
 
+import com.votingapp.auth.dto.OtpResendRequest;
+import com.votingapp.auth.dto.OtpResendResponse;
 import com.votingapp.auth.dto.OtpVerifyRequest;
 import com.votingapp.auth.service.OtpService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -41,5 +44,32 @@ public class OtpController {
     @ApiResponse(responseCode = "429", description = "Too many incorrect attempts")
     public void verify(@Valid @RequestBody OtpVerifyRequest request) {
         otpService.verifyOtp(request.userId(), request.purpose(), request.code());
+    }
+
+    @PostMapping(path = "/resend", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(
+            summary = "Request a new OTP for an existing user and purpose",
+            description = """
+                    Invalidates any existing OTP for the given (userId, purpose)
+                    and issues a new one. The response is always 202, regardless
+                    of whether the userId exists, to prevent account enumeration.
+
+                    Rate-limited to 3 resends per 15 minutes per account+purpose.
+                    A 429 response with a Retry-After header is returned when the
+                    limit is exceeded.
+
+                    For dev-only visibility, if AUTH_DEV_LOG_OTP=true, the new OTP
+                    is logged. It is never returned in the response body.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "202", description = "Request accepted"),
+            @ApiResponse(responseCode = "400", description = "Validation error"),
+            @ApiResponse(responseCode = "429", description = "Rate limit exceeded")
+    })
+    public OtpResendResponse resend(@Valid @RequestBody OtpResendRequest request) {
+        otpService.resendOtp(request.userId(), request.purpose());
+        return OtpResendResponse.accepted();
     }
 }

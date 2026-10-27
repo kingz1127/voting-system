@@ -20,6 +20,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
+/**
+ * Unit tests for IdentityVerificationServiceImpl.
+ *
+ * <p>PR 2 added a gate at the top of verify(): identities that have not
+ * verified their email return EMAIL_NOT_VERIFIED before any name comparison.
+ * These tests cover both the gate and the name-matching behaviour that runs
+ * once the gate is passed.
+ */
 class IdentityVerificationServiceImplTest {
 
     private IdentityRegistrationRepository repository;
@@ -42,7 +50,66 @@ class IdentityVerificationServiceImplTest {
                 "selfie://stored",
                 Instant.now());
         storedRecord.issueIdentityNumber("AIN-ABC12345", Instant.now());
+        // PR 2: mark email verified so the gate doesn't short-circuit.
+        storedRecord.markEmailVerified(Instant.now());
     }
+
+    // ─────────────────────────────────────────────────────────
+    // PR 2: the email-verification gate
+    // ─────────────────────────────────────────────────────────
+
+    @Test
+    void returnsEmailNotVerifiedForPendingIdentity() {
+        IdentityRegistration pending = new IdentityRegistration(
+                "Ada Nwosu",
+                LocalDate.of(1990, 5, 10),
+                NigerianState.LAGOS,
+                "Ikeja",
+                NigerianState.LAGOS,
+                "ada@example.com",
+                "selfie://stored",
+                Instant.now());
+        pending.issueIdentityNumber("AIN-PENDING001", Instant.now());
+        // Do NOT call markEmailVerified — pending state.
+
+        when(repository.findByAppIdentityNumber("AIN-PENDING001"))
+                .thenReturn(Optional.of(pending));
+
+        IdentityVerificationResponse resp = service.verify(
+                new IdentityVerificationRequest(
+                        "AIN-PENDING001", "Ada Nwosu", "selfie://fresh"));
+
+        assertEquals(IdentityVerificationDecision.EMAIL_NOT_VERIFIED, resp.decision());
+        assertFalse(resp.nameMatch());
+    }
+
+    @Test
+    void returnsEmailNotVerifiedEvenIfNameIsWrong() {
+        // The gate fires regardless of the submitted name.
+        IdentityRegistration pending = new IdentityRegistration(
+                "Ada Nwosu",
+                LocalDate.of(1990, 5, 10),
+                NigerianState.LAGOS,
+                "Ikeja",
+                NigerianState.LAGOS,
+                "ada@example.com",
+                "selfie://stored",
+                Instant.now());
+        pending.issueIdentityNumber("AIN-PENDING002", Instant.now());
+
+        when(repository.findByAppIdentityNumber("AIN-PENDING002"))
+                .thenReturn(Optional.of(pending));
+
+        IdentityVerificationResponse resp = service.verify(
+                new IdentityVerificationRequest(
+                        "AIN-PENDING002", "Totally Different", "selfie://fresh"));
+
+        assertEquals(IdentityVerificationDecision.EMAIL_NOT_VERIFIED, resp.decision());
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // NOT_FOUND (checked before the gate)
+    // ─────────────────────────────────────────────────────────
 
     @Test
     void returnsNotFoundForUnknownAin() {
@@ -55,6 +122,10 @@ class IdentityVerificationServiceImplTest {
         assertEquals(IdentityVerificationDecision.NOT_FOUND, resp.decision());
         assertFalse(resp.nameMatch());
     }
+
+    // ─────────────────────────────────────────────────────────
+    // Name-matching behaviour (only reached after EMAIL_VERIFIED)
+    // ─────────────────────────────────────────────────────────
 
     @Test
     void returnsNameMismatchForDifferentName() {
@@ -115,6 +186,7 @@ class IdentityVerificationServiceImplTest {
                 "selfie://stored",
                 Instant.now());
         accented.issueIdentityNumber("AIN-CEE12345", Instant.now());
+        accented.markEmailVerified(Instant.now());
         when(repository.findByAppIdentityNumber("AIN-CEE12345"))
                 .thenReturn(Optional.of(accented));
 

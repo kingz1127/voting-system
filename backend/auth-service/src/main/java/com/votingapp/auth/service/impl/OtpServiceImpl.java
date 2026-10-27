@@ -1,7 +1,11 @@
 package com.votingapp.auth.service.impl;
 
+import com.votingapp.auth.entity.UserAccount;
 import com.votingapp.auth.enums.OtpPurpose;
+import com.votingapp.auth.repository.UserAccountRepository;
+import com.votingapp.auth.security.RateLimitBuckets;
 import com.votingapp.auth.service.OtpService;
+import com.votingapp.auth.service.RateLimitService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,11 +31,15 @@ public class OtpServiceImpl implements OtpService {
 
     private final StringRedisTemplate redis;
     private final SecureRandom secureRandom;
+    private final UserAccountRepository users;
+    private final RateLimitService rateLimit;
     private final Duration otpTtl;
     private final boolean devLogOtp;
 
     public OtpServiceImpl(StringRedisTemplate redis,
                           SecureRandom secureRandom,
+                          UserAccountRepository users,
+                          RateLimitService rateLimit,
                           @Value("${app.otp.ttl:PT5M}") Duration otpTtl,
                           @Value("${app.otp.dev-log-otp:false}") boolean devLogOtp) {
         if (otpTtl.isNegative() || otpTtl.isZero()) {
@@ -39,6 +47,8 @@ public class OtpServiceImpl implements OtpService {
         }
         this.redis = redis;
         this.secureRandom = secureRandom;
+        this.users = users;
+        this.rateLimit = rateLimit;
         this.otpTtl = otpTtl;
         this.devLogOtp = devLogOtp;
     }
@@ -53,7 +63,7 @@ public class OtpServiceImpl implements OtpService {
         String attemptsKey = attemptsKey(userId, purpose);
 
         redis.opsForValue().set(otpKey, sha256Hex(code), otpTtl);
-        redis.delete(attemptsKey); // reset attempts for a fresh code
+        redis.delete(attemptsKey);
 
         if (devLogOtp) {
             log.warn("");
@@ -64,9 +74,29 @@ public class OtpServiceImpl implements OtpService {
             log.info("OTP issued: userId={} purpose={} (plaintext not logged)", userId, purpose);
         }
 
-        // Return plaintext ONLY in dev mode. Otherwise the caller will get a
-        // notification-dispatched OTP via the notification service (Batch 8).
         return devLogOtp ? code : null;
+    }
+
+    @Override
+    public String resendOtp(UUID userId, OtpPurpose purpose) {
+        requireNonNull(userId, "userId");
+        requireNonNull(purpose, "purpose");
+
+        // Rate limit BEFORE existence check (anti-enumeration).
+        RateLimitBuckets.Bucket bucket = RateLimitBuckets.OTP_RESEND;
+        rateLimit.tryAcquireOrThrow(
+                bucket.key(userId + ":" + purpose),
+                bucket.capacity(),
+                bucket.refill());
+
+        // Anti-enumeration: same response for unknown / inactive / active users.
+        var userOpt = users.findById(userId);
+        if (userOpt.isEmpty() || userOpt.get().getStatus() != UserAccount.AccountStatus.ACTIVE) {
+            log.info("OTP resend: userId not found or not active (no action taken), purpose={}", purpose);
+            return null;
+        }
+
+        return issueOtp(userId, purpose);
     }
 
     @Override
@@ -97,7 +127,6 @@ public class OtpServiceImpl implements OtpService {
             return;
         }
 
-        // Increment attempts and check limit.
         Long attempts = redis.opsForValue().increment(attemptsKey);
         if (attempts != null && attempts == 1L) {
             redis.expire(attemptsKey, otpTtl);

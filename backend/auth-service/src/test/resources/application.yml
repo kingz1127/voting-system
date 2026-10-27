@@ -1,0 +1,47 @@
+# Test-only overrides. This file is on the test classpath and takes
+# precedence over auth-service/src/main/resources/application.yml during tests.
+#
+# Provides test-safe defaults for beans that would otherwise fail to
+# instantiate (JwtService) and a Kafka producer config so
+# RecoveryServiceImpl can autowire its KafkaTemplate dependency.
+
+app:
+  jwt:
+    # Fixed test secret (48 chars > 32-byte minimum). Not a real secret.
+    secret: 0123456789abcdef0123456789abcdef0123456789ab
+    issuer: votingapp-auth
+    access-token-ttl: PT15M
+    refresh-token-ttl: P7D
+
+  internal:
+    service-token: test-internal-service-token-must-be-at-least-32-chars
+
+  otp:
+    dev-log-otp: true
+    ttl: PT5M
+
+  recovery:
+    ttl: P1D
+    cooling-off: PT24H
+
+  session:
+    ttl: P7D
+
+spring:
+  kafka:
+    bootstrap-servers: ${spring.embedded.kafka.brokers:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        enable.idempotence: true
+    consumer:
+      auto-offset-reset: earliest
+      group-id: auth-service-test
+
+logging:
+  level:
+    root: WARN
+    com.votingapp: INFO
+    org.apache.kafka: WARN
+    org.hibernate: WARN

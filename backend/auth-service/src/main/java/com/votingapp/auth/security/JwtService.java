@@ -11,6 +11,7 @@ import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
+import org.springframework.core.env.Environment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -66,10 +67,11 @@ public class JwtService {
     private final SecretKey signingKey;
     private final Clock clock;
 
-    public JwtService(JwtProperties properties, Clock clock) {
+    public JwtService(JwtProperties properties, Clock clock, Environment environment) {
         this.properties = properties;
         this.clock = clock;
-        this.signingKey = resolveSigningKey(properties.secret());
+        boolean devProfile = java.util.Arrays.asList(environment.getActiveProfiles()).contains("dev");
+        this.signingKey = resolveSigningKey(properties.secret(), devProfile);
     }
 
     public String issueAccessToken(UUID userId, UserRole role, UUID sessionId) {
@@ -149,7 +151,7 @@ public class JwtService {
         }
     }
 
-    private static SecretKey resolveSigningKey(String configuredSecret) {
+    private static SecretKey resolveSigningKey(String configuredSecret, boolean devProfile) {
         if (configuredSecret != null && !configuredSecret.isBlank()) {
             byte[] bytes = configuredSecret.getBytes(StandardCharsets.UTF_8);
             if (bytes.length < 32) {
@@ -158,15 +160,18 @@ public class JwtService {
             }
             return Keys.hmacShaKeyFor(bytes);
         }
-        // Dev fallback: generate a random ephemeral secret.
+        if (!devProfile) {
+            throw new IllegalStateException(
+                    "JWT_SIGNING_KEY (or app.jwt.secret) must be configured outside the 'dev' profile. "
+                            + "Generate one with `openssl rand -base64 32` and set it in the environment.");
+        }
         byte[] random = new byte[32];
         new SecureRandom().nextBytes(random);
         log.warn("");
-        log.warn("*** JWT SECRET NOT CONFIGURED — USING EPHEMERAL RANDOM KEY ***");
+        log.warn("*** JWT SECRET NOT CONFIGURED — USING EPHEMERAL RANDOM KEY (dev profile only) ***");
         log.warn("    All issued tokens become invalid on restart.");
         log.warn("    Set JWT_SIGNING_KEY env var or app.jwt.secret property");
         log.warn("    for anything other than local development.");
-        log.warn("    Generated key (base64): {}", Base64.getEncoder().encodeToString(random));
         log.warn("");
         return Keys.hmacShaKeyFor(random);
     }

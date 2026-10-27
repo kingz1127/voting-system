@@ -63,8 +63,7 @@ public class SmtpEmailProvider implements EmailProvider {
     public void sendHtml(String to, String subject, String htmlBody, String textBody) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(
-                    message, true, StandardCharsets.UTF_8.name());
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, String.valueOf(StandardCharsets.UTF_8));
 
             helper.setFrom(properties.fromAddress(), properties.fromName());
             helper.setTo(to);
@@ -89,7 +88,7 @@ public class SmtpEmailProvider implements EmailProvider {
 
         } catch (MailException e) {
             throw classifyAndWrap(to, e);
-        } catch (MessagingException e) {
+        } catch (MessagingException | java.io.UnsupportedEncodingException e) {
             throw classifyAndWrap(to, e);
         }
     }

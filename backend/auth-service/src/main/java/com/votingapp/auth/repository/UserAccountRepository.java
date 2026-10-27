@@ -11,4 +11,13 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     Optional<UserAccount> findByLoginId(String loginId);
 
     boolean existsByLoginId(String loginId);
+
+    /**
+     * Look up an account by email. Used by the recovery flow and the new
+     * SuperAdminBootstrapSeeder. Returns empty if email is null (SQL
+     * semantics: NULL = anything is never true).
+     */
+    java.util.Optional<UserAccount> findByEmail(String email);
+
+    boolean existsByEmail(String email);
 }

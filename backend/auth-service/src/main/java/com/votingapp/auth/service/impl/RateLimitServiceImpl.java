@@ -61,4 +61,16 @@ public class RateLimitServiceImpl implements RateLimitService {
                 .addLimit(limit)
                 .build();
     }
+
+    /**
+     * Clears all rate-limit buckets. Test-only utility. Do not call from
+     * production code — it defeats the purpose of rate limiting.
+     *
+     * <p>Integration tests run sequentially in the same JVM. Without this,
+     * the rate-limit buckets accumulate across test methods and cause
+     * spurious 429s / 404s on flows that should succeed.
+     */
+    public void clearAllBuckets() {
+        buckets.clear();
+    }
 }

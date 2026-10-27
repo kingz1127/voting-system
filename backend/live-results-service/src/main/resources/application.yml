@@ -53,6 +53,7 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+  server-url: http://localhost:8080
 
 app:
   live-results:

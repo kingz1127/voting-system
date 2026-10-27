@@ -1,7 +1,31 @@
-target/
+# Ignore build outputs
+**/target/
+**/build/
+
+# Ignore git and IDE
+.git/
 .idea/
+.vscode/
 *.iml
 *.log
-.git/
-../.env
-.env.*
+
+# Ignore local env
+.env
+.env.local
+
+# Ignore docs and scripts (not needed in image)
+docs/
+*.md
+!README.md
+
+# Ignore test sources (not needed at runtime)
+**/src/test/
+
+# Ignore temporary files
+**/*.tmp
+**/*.bak
+**/.DS_Store
+
+@"
+
+"@ | Out-File -Encoding utf8 .dockerignore

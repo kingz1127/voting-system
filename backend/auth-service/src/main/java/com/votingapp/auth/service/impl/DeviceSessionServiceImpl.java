@@ -194,6 +194,27 @@ public class DeviceSessionServiceImpl implements DeviceSessionService {
         log.debug("Session deleted: sessionId={}", sessionId);
     }
 
+    @Override
+    public void deleteAllSessionsForUser(UUID userId) {
+        if (userId == null) {
+            return;
+        }
+        Set<String> members = redis.opsForSet().members(userIndexKey(userId));
+        if (members == null || members.isEmpty()) {
+            return;
+        }
+        for (String sid : members) {
+            try {
+                redis.delete(sessionKey(UUID.fromString(sid)));
+            } catch (IllegalArgumentException ignored) {
+                // Malformed entry in the index set; ignore. The index set
+                // is deleted below, so this entry goes away anyway.
+            }
+        }
+        redis.delete(userIndexKey(userId));
+        log.debug("All sessions deleted: userId={} count={}", userId, members.size());
+    }
+
     private static String sessionKey(UUID sessionId) {
         return SESSION_PREFIX + sessionId;
     }

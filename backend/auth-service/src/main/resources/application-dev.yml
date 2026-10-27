@@ -1,0 +1,25 @@
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+  server-url: http://localhost:8080
+#application-dev.yml auth-service
+app:
+  otp:
+    dev-log-otp: true
+  super-admin:
+    bootstrap:
+      # In dev, if the env vars are unset, use a well-known dev-only
+      # password so the seeder still creates an account. Logs a warning.
+      dev-default-password: dev-super-admin-CHANGEME
+
+logging:
+  level:
+    com.votingapp: DEBUG

@@ -1,24 +1,80 @@
+#services:
+#  postgres:
+#    mem_limit: 256m
+#  redis:
+#    mem_limit: 64m
+#  kafka:
+#    mem_limit: 768m
+#    environment:
+#      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+#  api-gateway:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  identity-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  auth-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  election-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  candidate-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  voter-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  ballot-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  tally-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  live-results-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  notification-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  audit-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#
+
+
 services:
   postgres:
     mem_limit: 256m
   redis:
     mem_limit: 64m
   kafka:
-    mem_limit: 768m
+    mem_limit: 640m
     environment:
-      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+      KAFKA_HEAP_OPTS: "-Xmx384m -Xms192m"
   api-gateway:
-    mem_limit: 450m
+    mem_limit: 512m
     environment:
-      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+      JAVA_TOOL_OPTIONS: "-Xmx384m"
   identity-service:
     mem_limit: 450m
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
   auth-service:
-    mem_limit: 450m
+    mem_limit: 512m
     environment:
-      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+      JAVA_TOOL_OPTIONS: "-Xmx384m"
   election-service:
     mem_limit: 450m
     environment:
@@ -44,11 +100,10 @@ services:
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
   notification-service:
-    mem_limit: 450m
+    mem_limit: 512m
     environment:
-      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+      JAVA_TOOL_OPTIONS: "-Xmx384m"
   audit-service:
-    mem_limit: 450m
+    mem_limit: 512m
     environment:
-      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
-
+      JAVA_TOOL_OPTIONS: "-Xmx384m"

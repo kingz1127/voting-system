@@ -3,6 +3,8 @@ package com.votingapp.auth.integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.votingapp.auth.entity.UserAccount;
 import com.votingapp.auth.repository.UserAccountRepository;
+import com.votingapp.auth.service.RateLimitService;
+import com.votingapp.auth.service.impl.RateLimitServiceImpl;
 import com.votingapp.common.enums.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,6 +63,7 @@ class AuthFlowTest {
     @Autowired UserAccountRepository users;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired StringRedisTemplate redisTemplate;
+    @Autowired RateLimitService rateLimitService;
     @Autowired Clock clock;
 
     private static final String DEVICE_1 = "device-alpha";
@@ -70,6 +73,14 @@ class AuthFlowTest {
     void seed() {
         users.deleteAll();
         redisTemplate.getConnectionFactory().getConnection().serverCommands().flushAll();
+
+        // PR 3a: reset rate-limit buckets between test methods. Tests run in
+        // the same JVM; without this, the LOGIN bucket (5/5min per loginId)
+        // accumulates across methods and the 6th login test gets 429.
+        if (rateLimitService instanceof RateLimitServiceImpl impl) {
+            impl.clearAllBuckets();
+        }
+
         users.saveAndFlush(new UserAccount(
                 "voter1", passwordEncoder.encode("password"), UserRole.VOTER,
                 UserAccount.AccountStatus.ACTIVE, null, Instant.now(clock)));
@@ -101,13 +112,11 @@ class AuthFlowTest {
 
     @Test
     void loginWhileActiveSessionWithoutForceReturns409() throws Exception {
-        // First login
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("voter1", "password", DEVICE_1, false)))
                 .andExpect(status().isOk());
 
-        // Second login on another device, no force → 409
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("voter1", "password", DEVICE_2, false)))
@@ -133,7 +142,6 @@ class AuthFlowTest {
         String sessionId = (String) login.get("sessionId");
         String refreshToken = (String) login.get("refreshToken");
 
-        // Rotate: valid
         MvcResult rotateResult = mockMvc.perform(post("/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -147,7 +155,6 @@ class AuthFlowTest {
         String newRefresh = (String) rotated.get("refreshToken");
         org.junit.jupiter.api.Assertions.assertNotEquals(refreshToken, newRefresh);
 
-        // Old refresh token is now invalid → session revoked, second refresh fails
         mockMvc.perform(post("/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -170,7 +177,6 @@ class AuthFlowTest {
                                 "refreshToken", refreshToken))))
                 .andExpect(status().isNoContent());
 
-        // Refresh now fails
         mockMvc.perform(post("/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -192,8 +198,6 @@ class AuthFlowTest {
                         .header("Authorization", "Bearer not-a-real-token"))
                 .andExpect(status().isUnauthorized());
     }
-
-    // ---------- helpers ----------
 
     private String loginBody(String loginId, String password, String deviceId, boolean force) {
         try {

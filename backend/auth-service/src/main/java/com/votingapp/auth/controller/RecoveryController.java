@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import com.votingapp.auth.util.ClientIpExtractor;
+import com.votingapp.auth.util.Sha256;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping(path = "/auth/recovery", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -38,16 +41,25 @@ public class RecoveryController {
     @Operation(
             summary = "Start account recovery",
             description = """
-                    Initiates a recovery attempt. Issues an email OTP and returns
-                    a recovery id. The user's original email is notified.
+                    Initiates a recovery attempt. If the email corresponds to an
+                    existing account, an OTP and a recovery-alert email are sent.
+                    Regardless of whether the email exists, a recoveryId is
+                    returned. This is the anti-enumeration property: an attacker
+                    cannot determine which emails have accounts.
+
+                    Recovery will not complete for at least 24 hours, giving the
+                    account holder time to notice and cancel a fraudulent attempt.
                     """
     )
-    @ApiResponse(responseCode = "201", description = "Recovery started")
-    @ApiResponse(responseCode = "400", description = "Invalid email or no account")
-    public RecoveryStartResponse start(@Valid @RequestBody RecoveryStartRequest request) {
-        UUID id = recoveryService.startRecovery(request.email());
+    @ApiResponse(responseCode = "201", description = "Recovery started (or appears to have)")
+    @ApiResponse(responseCode = "429", description = "Rate limit exceeded")
+    public RecoveryStartResponse start(@Valid @RequestBody RecoveryStartRequest request,
+                                       HttpServletRequest httpRequest) {
+        String correlationId = httpRequest.getHeader("X-Correlation-Id");
+        String ipHash = Sha256.hex(ClientIpExtractor.extract(httpRequest));
+        UUID id = recoveryService.startRecovery(request.email(), ipHash, correlationId);
         return new RecoveryStartResponse(id, "REQUESTED",
-                "OTP has been sent to the registered email address.");
+                "If the account exists, recovery instructions have been sent.");
     }
 
     @PostMapping(path = "/confirm-otp", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -86,22 +98,21 @@ public class RecoveryController {
             summary = "Complete the recovery after cooling-off",
             description = """
                     Only succeeds after the cooling-off period has elapsed.
-                    Returns the user's new session parameters. A 409 with a
-                    Retry-After header is returned if cooling-off has not
-                    elapsed.
+                    Sets the account password to the provided newPassword
+                    (min 12 chars) and invalidates all existing sessions.
+                    Returns the user's session parameters.
                     """
     )
-    @ApiResponse(responseCode = "200", description = "Recovery completed")
-    @ApiResponse(responseCode = "404", description = "Recovery not found")
-    @ApiResponse(responseCode = "409", description = "Cooling-off not elapsed or wrong stage")
-    public RecoveryCompleteResponse complete(@Valid @RequestBody RecoveryCompleteRequest request) {
+    public RecoveryCompleteResponse complete(
+            @Valid @RequestBody RecoveryCompleteRequest request) {
         RecoveryService.RecoveryCompletion result =
-                recoveryService.completeRecovery(request.recoveryId());
+                recoveryService.completeRecovery(
+                        request.recoveryId(), request.newPassword());
         return new RecoveryCompleteResponse(
                 result.userId(),
                 result.userEmail(),
                 result.newDeviceId(),
-                "Recovery complete. Log in on the new device with your new credentials."
-        );
+                "Recovery complete. Your password has been reset and all "
+                        + "prior sessions invalidated. Log in with your new password.");
     }
 }

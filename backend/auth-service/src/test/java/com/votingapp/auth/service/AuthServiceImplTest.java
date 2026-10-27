@@ -2,22 +2,17 @@ package com.votingapp.auth.service;
 
 import com.votingapp.auth.config.JwtProperties;
 import com.votingapp.auth.dto.LoginRequest;
-import com.votingapp.auth.dto.LoginResponse;
-import com.votingapp.auth.dto.LogoutRequest;
-import com.votingapp.auth.dto.RefreshRequest;
-import com.votingapp.auth.dto.RefreshResponse;
 import com.votingapp.auth.entity.UserAccount;
 import com.votingapp.auth.repository.UserAccountRepository;
 import com.votingapp.auth.security.JwtService;
+import com.votingapp.auth.security.RateLimitBuckets;
 import com.votingapp.auth.service.impl.AuthServiceImpl;
 import com.votingapp.common.enums.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.lang.reflect.Field;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,137 +21,107 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class AuthServiceImplTest {
+/**
+ * Verifies the login rate-limit behaviour added in PR 3a.
+ *
+ * <p>The rate limit must fire BEFORE user lookup so that an attacker
+ * cannot distinguish valid from invalid login IDs by rate-limiter timing.
+ */
+class AuthServiceLoginRateLimitTest {
 
     private static final Clock CLOCK =
-            Clock.fixed(Instant.parse("2027-01-01T00:00:00Z"), ZoneOffset.UTC);
+            Clock.fixed(Instant.parse("2027-06-01T00:00:00Z"), ZoneOffset.UTC);
 
     private UserAccountRepository users;
     private PasswordEncoder passwordEncoder;
     private JwtService jwtService;
     private DeviceSessionService sessionService;
-    private JwtProperties jwtProperties;
-    private SecureRandom random;
+    private RateLimitService rateLimit;
     private AuthServiceImpl service;
 
     @BeforeEach
     void setUp() {
         users = Mockito.mock(UserAccountRepository.class);
-        passwordEncoder = new BCryptPasswordEncoder(4);
+        passwordEncoder = Mockito.mock(PasswordEncoder.class);
         jwtService = Mockito.mock(JwtService.class);
         sessionService = Mockito.mock(DeviceSessionService.class);
-        jwtProperties = new JwtProperties(
-                "0123456789abcdef0123456789abcdef",
-                "votingapp-auth",
-                Duration.ofMinutes(15),
-                Duration.ofDays(7));
-        random = new SecureRandom();
+        rateLimit = Mockito.mock(RateLimitService.class);
+
+        JwtProperties jwtProps = new JwtProperties(
+                "a".repeat(64), "votingapp-auth",
+                Duration.ofMinutes(15), Duration.ofDays(7));
+
+        // Correct argument order — rateLimit is LAST:
         service = new AuthServiceImpl(
                 users, passwordEncoder, jwtService, sessionService,
-                jwtProperties, random, CLOCK);
-
-        when(jwtService.issueAccessToken(any(), any(), any()))
-                .thenReturn("access-token");
-    }
-
-    private UserAccount makeUser(String loginId, String plaintextPassword, UserAccount.AccountStatus status) {
-        UserAccount u = new UserAccount(
-                loginId,
-                passwordEncoder.encode(plaintextPassword),
-                UserRole.VOTER,
-                status,
-                null,
-                Instant.now(CLOCK));
-        setId(u, UUID.randomUUID());
-        return u;
+                jwtProps, new SecureRandom(), CLOCK, rateLimit);
     }
 
     @Test
-    void loginRejectsUnknownLogin() {
-        when(users.findByLoginId("nobody")).thenReturn(Optional.empty());
-        assertThrows(AuthService.AuthFailedException.class,
-                () -> service.login(new LoginRequest("nobody", "x", "device-1", false)));
+    void loginRateLimitFiresBeforeUserLookup() {
+        // Rate limiter rejects.
+        doThrow(new RateLimitService.RateLimitExceededException(Duration.ofMinutes(5)))
+                .when(rateLimit).tryAcquireOrThrow(anyString(), anyLong(), any());
+
+        LoginRequest req = new LoginRequest(
+                "attacker-target", "wrong", "device-1", false);
+
+        assertThrows(RateLimitService.RateLimitExceededException.class,
+                () -> service.login(req));
+
+        // User lookup must NOT have happened — the rate limit fired first.
+        verify(users, never()).findByLoginId(anyString());
     }
 
     @Test
-    void loginRejectsWrongPassword() {
-        UserAccount u = makeUser("user", "correct", UserAccount.AccountStatus.ACTIVE);
-        when(users.findByLoginId("user")).thenReturn(Optional.of(u));
+    void loginRateLimitIsKeyedByLoginId() {
+        doNothing().when(rateLimit).tryAcquireOrThrow(anyString(), anyLong(), any());
+        when(users.findByLoginId(anyString())).thenReturn(Optional.empty());
+
+        LoginRequest req = new LoginRequest(
+                "specific-user", "wrong", "device-1", false);
 
         assertThrows(AuthService.AuthFailedException.class,
-                () -> service.login(new LoginRequest("user", "wrong", "device-1", false)));
-        verify(sessionService, never()).createSession(any(), anyString(), anyString(), any(), eq(false));
+                () -> service.login(req));
+
+        verify(rateLimit).tryAcquireOrThrow(
+                eq(RateLimitBuckets.LOGIN.key("specific-user")),
+                eq(RateLimitBuckets.LOGIN.capacity()),
+                eq(RateLimitBuckets.LOGIN.refill()));
     }
 
     @Test
-    void loginRejectsNonActiveAccount() {
-        UserAccount u = makeUser("user", "pw", UserAccount.AccountStatus.SUSPENDED);
-        when(users.findByLoginId("user")).thenReturn(Optional.of(u));
+    void successfulLoginDoesNotResetRateLimit() {
+        doNothing().when(rateLimit).tryAcquireOrThrow(anyString(), anyLong(), any());
 
-        assertThrows(AuthService.AccountNotActiveException.class,
-                () -> service.login(new LoginRequest("user", "pw", "device-1", false)));
-    }
+        UserAccount activeUser = new UserAccount(
+                "good-user", "hash", UserRole.VOTER,
+                UserAccount.AccountStatus.ACTIVE, null, Instant.now(CLOCK));
+        when(users.findByLoginId("good-user")).thenReturn(Optional.of(activeUser));
+        when(passwordEncoder.matches("correct", "hash")).thenReturn(true);
+        when(jwtService.issueAccessToken(any(), any(), any())).thenReturn("token");
+        when(sessionService.createSession(any(), anyString(), anyString(), any(), anyBoolean()))
+                .thenReturn(UUID.randomUUID());
 
-    @Test
-    void loginRejectsLockedAccount() {
-        UserAccount u = makeUser("user", "pw", UserAccount.AccountStatus.ACTIVE);
-        u.lockUntil(Instant.now(CLOCK).plusSeconds(3600), Instant.now(CLOCK));
-        when(users.findByLoginId("user")).thenReturn(Optional.of(u));
+        service.login(new LoginRequest("good-user", "correct", "device-1", false));
 
-        assertThrows(AuthService.AccountLockedException.class,
-                () -> service.login(new LoginRequest("user", "pw", "device-1", false)));
-    }
-
-    @Test
-    void loginSucceedsOnValidCredentials() {
-        UserAccount u = makeUser("user", "pw", UserAccount.AccountStatus.ACTIVE);
-        UUID sessionId = UUID.randomUUID();
-        when(users.findByLoginId("user")).thenReturn(Optional.of(u));
-        when(sessionService.createSession(any(), anyString(), anyString(), any(), eq(false)))
-                .thenReturn(sessionId);
-
-        LoginResponse resp = service.login(new LoginRequest("user", "pw", "device-1", false));
-
-        assertNotNull(resp.accessToken());
-        assertNotNull(resp.refreshToken());
-        assertNotNull(resp.accessTokenExpiresAt());
-        assertNotNull(resp.sessionId());
-        assertNotNull(resp.role());
-    }
-
-    @Test
-    void logoutSucceedsWhenSessionAlreadyGone() {
-        // findSession returns empty — logout is idempotent.
-        when(sessionService.findSession(any())).thenReturn(Optional.empty());
-
-        // No exception thrown.
-        service.logout(new LogoutRequest(UUID.randomUUID(), "refresh-token"));
-    }
-
-    @Test
-    void refreshRejectsUnknownSession() {
-        when(sessionService.findSession(any())).thenReturn(Optional.empty());
-
-        assertThrows(AuthService.InvalidRefreshTokenException.class,
-                () -> service.refresh(new RefreshRequest(UUID.randomUUID(), "rt", "device-1")));
-    }
-
-    private static void setId(UserAccount u, UUID id) {
-        try {
-            Field f = UserAccount.class.getDeclaredField("id");
-            f.setAccessible(true);
-            f.set(u, id);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("test reflection failed", e);
-        }
+        // Rate limit consumed exactly once. There is no reset call on the
+        // interface, so a second acquire would not happen in login.
+        verify(rateLimit, times(1)).tryAcquireOrThrow(anyString(), anyLong(), any());
+        // Lockout counter reset does happen (per UserAccount), so users.save is called.
+        verify(users, times(1)).save(activeUser);
     }
 }

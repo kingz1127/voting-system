@@ -5,31 +5,20 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.util.backoff.ExponentialBackOff;
 
 /**
- * Kafka consumer error handling for `notification.requested`.
+ * Kafka consumer error handling for {@code notification.requested}.
  *
- * <p>The default Spring Kafka behaviour on a listener exception is to
- * re-poll the same record immediately — which, with {@code failFast=true},
- * produces a tight loop retrying against an unreachable SMTP server. That
- * is not acceptable.
+ * <p>Installs a {@link DefaultErrorHandler} that retries up to N times with
+ * exponential backoff, then routes the record to {@code <topic>.DLT} via
+ * a {@link DeadLetterPublishingRecoverer}.
  *
- * <p>This configuration installs an {@link DefaultErrorHandler} that:
- * <ul>
- *   <li>Retries up to {@code app.kafka.retry.max-attempts} times
- *       (default 5) with exponential backoff starting at 30 seconds.</li>
- *   <li>After the last retry, routes the record to
- *       {@code <original-topic>.DLT} via a DeadLetterPublishingRecoverer.</li>
- *   <li>The DLT is a monitoring surface, not an active retry trigger.
- *       Replaying from the DLT is a manual operation.</li>
- * </ul>
- *
- * <p>Non-retryable exceptions (e.g. serialization errors) skip the backoff
- * and go straight to the DLT.
+ * <p>The retry budget is set via the {@link ExponentialBackOff} passed to
+ * the handler's constructor — NOT via a setter on the handler.
  */
 @Configuration
 public class KafkaErrorHandlerConfig {
@@ -44,7 +33,8 @@ public class KafkaErrorHandlerConfig {
             @Value("${app.kafka.retry.multiplier:2.0}") double multiplier,
             @Value("${app.kafka.retry.max-interval-ms:1800000}") long maxIntervalMs
     ) {
-        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,
+        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
+                kafkaTemplate,
                 (record, ex) -> {
                     log.error("Routing to DLT after retries exhausted: topic={} partition={} offset={} error={}",
                             record.topic(), record.partition(), record.offset(),
@@ -55,16 +45,15 @@ public class KafkaErrorHandlerConfig {
 
         ExponentialBackOff backOff = new ExponentialBackOff(initialIntervalMs, multiplier);
         backOff.setMaxInterval(maxIntervalMs);
+        // maxAttempts via max elapsed time: sum of intervals ≈ maxAttempts.
+        // Alternatively, use FixedBackOff if you want strict attempt count.
         backOff.setMaxElapsedTime(
-                // 5 attempts × 30s×2^n, capped at maxIntervalMs per attempt,
-                // plus slack. 6_000_000 ms ≈ 100 min upper bound.
-                6_000_000L);
+                initialIntervalMs * (1L << (maxAttempts - 1)) > 0
+                        ? Math.min(Long.MAX_VALUE,
+                        initialIntervalMs * (1L << Math.min(maxAttempts - 1, 20)))
+                        : 6_000_000L);
 
         DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, backOff);
-        // Add specific non-retryable exception types if needed. For now,
-        // everything from the dispatcher is retryable because the dispatcher
-        // rethrows only for TRANSIENT errors.
-        handler.setMaxConsecutiveFailures(maxAttempts);
         log.info("Kafka error handler: maxAttempts={} initialIntervalMs={} multiplier={}",
                 maxAttempts, initialIntervalMs, multiplier);
         return handler;
