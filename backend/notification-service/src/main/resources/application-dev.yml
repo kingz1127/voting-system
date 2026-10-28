@@ -3,14 +3,17 @@ spring:
     activate:
       on-profile: dev
 
-app:
-  email:
-    # dev profile uses the log-only provider. No Brevo credentials needed.
-    # The SMTP provider is selected only in non-dev profiles.
-    provider: logging
+# NOTE: Do NOT set app.email.provider here.
+#
+# The provider is controlled by the EMAIL_PROVIDER env var (default: smtp).
+# If you want logging mode in dev (no real email), set EMAIL_PROVIDER=logging
+# in .env instead of overriding it here.
+#
+# Hardcoding `provider: logging` here masks EMAIL_PROVIDER=smtp in .env
+# and silently drops every email — that was the bug that caused admin
+# invitations and recovery alerts to never reach users.
 
-  # Kafka error-handler backoff disabled in dev so retries fail fast in tests.
-  # Production keeps the default (5 attempts with exponential backoff).
+app:
   kafka:
     retry:
       max-attempts: 1

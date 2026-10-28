@@ -13,6 +13,7 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -26,36 +27,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
-/**
- * Integration-style tests for RecoveryServiceImpl against a real Redis
- * container.
- *
- * <p>PR 3b added anti-enumeration, notification publishing, password reset,
- * and rate limiting. Tests here verify the state machine and the wiring;
- * the anti-enumeration behaviour and the rate-limit-first ordering are
- * covered in RecoveryServiceImplSecurityTest.
- *
- * <p>Several tests will observe behaviour changes from PR 3b:
- * <ul>
- *   <li>startRecovery now takes (email, clientIpHash, correlationId).</li>
- *   <li>startRecovery no longer throws for unknown email — it returns a
- *       UUID that doesn't correspond to a real recovery.</li>
- *   <li>completeRecovery now takes a newPassword and resets the password.</li>
- *   <li>completeRecovery invalidates all sessions.</li>
- * </ul>
- */
 @Testcontainers
 class RecoveryServiceImplTest {
 
@@ -95,24 +72,28 @@ class RecoveryServiceImplTest {
         sessionService = Mockito.mock(DeviceSessionService.class);
         passwordEncoder = Mockito.mock(PasswordEncoder.class);
         rateLimit = Mockito.mock(RateLimitService.class);
-        kafka = Mockito.mock(KafkaTemplate.class);
+        kafka = mock(KafkaTemplate.class);
 
-        // Default: rate limiter allows every call.
         doNothing().when(rateLimit).tryAcquireOrThrow(anyString(), anyLong(), any());
-        // Default: password encoder returns a stable hash.
         when(passwordEncoder.encode(anyString())).thenReturn("encoded-pw");
+        when(otpService.issueOtpForNotification(any(), any())).thenReturn("123456");
+
+        CompletableFuture<SendResult<String, Object>> future =
+                CompletableFuture.completedFuture(null);
+        when(kafka.send(anyString(), anyString(), any())).thenReturn(future);
 
         service = new RecoveryServiceImpl(
                 template, otpService, users, sessionService,
                 passwordEncoder, rateLimit, kafka,
-                clock, Duration.ofDays(1), Duration.ofHours(24));
+                clock, Duration.ofDays(1), Duration.ofHours(24), Duration.ofMinutes(5));
     }
 
     private UserAccount persistUser(String email) {
         UserAccount u = new UserAccount(
                 email, "hash", UserRole.VOTER,
                 UserAccount.AccountStatus.ACTIVE, null,
-                email, /* new ctor: email */
+                email,
+                true,
                 Instant.now(clock));
         try {
             Field f = UserAccount.class.getDeclaredField("id");
@@ -124,27 +105,13 @@ class RecoveryServiceImplTest {
         return u;
     }
 
-    // ─────────────────────────────────────────────────────────
-    // PR 3b behaviour change: unknown email no longer throws.
-    // ─────────────────────────────────────────────────────────
-
     @Test
     void startRecoveryForUnknownEmailReturnsUuidWithoutThrowing() {
         when(users.findByEmail("unknown@x.com")).thenReturn(Optional.empty());
-
-        // PR 3b: anti-enumeration — no exception.
         UUID id = service.startRecovery("unknown@x.com", IP_HASH, CORRELATION_ID);
-
-        // The returned id must not correspond to a real recovery.
         assertTrue(service.findRecovery(id).isEmpty());
-
-        // No OTP must have been issued (no user).
-        verify(otpService, Mockito.never()).issueOtp(any(), any());
+        verify(otpService, never()).issueOtpForNotification(any(), any());
     }
-
-    // ─────────────────────────────────────────────────────────
-    // Known email: full happy path.
-    // ─────────────────────────────────────────────────────────
 
     @Test
     void startRecoveryIssuesOtpAndRecordsStage() {
@@ -153,13 +120,12 @@ class RecoveryServiceImplTest {
 
         UUID id = service.startRecovery("v@x.com", IP_HASH, CORRELATION_ID);
 
-        verify(otpService).issueOtp(u.getId(), OtpPurpose.RECOVERY);
+        verify(otpService).issueOtpForNotification(u.getId(), OtpPurpose.RECOVERY);
+        verify(kafka, atLeast(2)).send(anyString(), anyString(), any());
+
         RecoveryService.RecoveryInfo info = service.findRecovery(id).orElseThrow();
         assertEquals(RecoveryStage.REQUESTED, info.stage());
         assertEquals("v@x.com", info.userEmail());
-
-        // PR 3b: a RECOVERY_ALERT notification must have been published.
-        verify(kafka).send(anyString(), anyString(), any());
     }
 
     @Test
@@ -218,7 +184,7 @@ class RecoveryServiceImplTest {
         RecoveryServiceImpl zeroCoolingSvc = new RecoveryServiceImpl(
                 template, otpService, users, sessionService,
                 passwordEncoder, rateLimit, kafka,
-                clock, Duration.ofDays(1), Duration.ZERO);
+                clock, Duration.ofDays(1), Duration.ZERO, Duration.ofMinutes(5));
 
         UserAccount u = persistUser("v@x.com");
         when(users.findByEmail("v@x.com")).thenReturn(Optional.of(u));
@@ -234,7 +200,6 @@ class RecoveryServiceImplTest {
         assertEquals("v@x.com", result.userEmail());
         assertEquals("device-NEW", result.newDeviceId());
 
-        // PR 3b: password reset + session invalidation.
         verify(passwordEncoder).encode(NEW_PASSWORD);
         verify(users).save(u);
         verify(sessionService).deleteAllSessionsForUser(u.getId());

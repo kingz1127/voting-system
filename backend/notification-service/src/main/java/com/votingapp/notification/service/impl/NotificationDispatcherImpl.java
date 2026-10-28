@@ -99,9 +99,12 @@ public class NotificationDispatcherImpl implements NotificationDispatcher {
         }
 
         Instant now = Instant.now(clock);
-        NotificationLog entry = existing.orElseGet(() ->
-                new NotificationLog(event.recipient(), type, channel,
-                        DEFAULT_MAX_ATTEMPTS, now));
+        NotificationLog entry = existing.orElseGet(() -> {
+            NotificationLog fresh = new NotificationLog(event.recipient(), type, channel,
+                    DEFAULT_MAX_ATTEMPTS, now);
+            fresh.setId(event.requestId());
+            return fresh;
+        });
         entry.markProcessing(now);
         repository.saveAndFlush(entry);
 
@@ -172,6 +175,7 @@ public class NotificationDispatcherImpl implements NotificationDispatcher {
             case VOTER_ID_ISSUED -> "voter-id-issued";
             case RECOVERY_ALERT -> "recovery-alert";
             case RESULT_ANNOUNCEMENT -> "result-announcement";
+            case ADMIN_INVITATION -> "admin-invitation";
         };
     }
 }

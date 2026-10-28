@@ -5,5 +5,6 @@ public enum NotificationType {
     OTP,
     VOTER_ID_ISSUED,
     RECOVERY_ALERT,
-    RESULT_ANNOUNCEMENT
+    RESULT_ANNOUNCEMENT,
+    ADMIN_INVITATION
 }

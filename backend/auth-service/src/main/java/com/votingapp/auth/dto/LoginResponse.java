@@ -10,5 +10,6 @@ public record LoginResponse(
         Instant accessTokenExpiresAt,
         String refreshToken,
         UUID sessionId,
-        UserRole role
+        UserRole role,
+        boolean requiresPasswordChange
 ) {}

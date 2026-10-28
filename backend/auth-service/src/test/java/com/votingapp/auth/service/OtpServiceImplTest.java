@@ -9,31 +9,37 @@ import org.mockito.Mockito;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Integration-style tests for OtpServiceImpl against a real Redis
- * container.
- *
- * PR 3a added a UserAccountRepository and RateLimitService to the
- * constructor. These tests mock both — the resendOtp() rate-limit path
- * is exercised separately in OtpResendTest.
+ * container. KafkaTemplate is mocked (OTP notifications are tested
+ * separately via OtpResendTest).
  */
 @Testcontainers
 class OtpServiceImplTest {
+
+    private static final Clock CLOCK =
+            Clock.fixed(Instant.parse("2026-10-27T00:00:00Z"), ZoneOffset.UTC);
 
     @Container
     static final GenericContainer<?> redis =
@@ -43,10 +49,12 @@ class OtpServiceImplTest {
     private StringRedisTemplate template;
     private UserAccountRepository users;
     private RateLimitService rateLimit;
+    private KafkaTemplate<String, Object> kafka;
     private OtpServiceImpl service;
     private final SecureRandom random = new SecureRandom();
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
         RedisStandaloneConfiguration cfg = new RedisStandaloneConfiguration(
                 redis.getHost(), redis.getMappedPort(6379));
@@ -58,10 +66,14 @@ class OtpServiceImplTest {
 
         users = Mockito.mock(UserAccountRepository.class);
         rateLimit = Mockito.mock(RateLimitService.class);
+        kafka = mock(KafkaTemplate.class);
 
-        // devLogOtp=true so we can get the plaintext OTP for testing.
+        CompletableFuture<SendResult<String, Object>> future =
+                CompletableFuture.completedFuture(null);
+        when(kafka.send(anyString(), anyString(), any())).thenReturn(future);
+
         service = new OtpServiceImpl(
-                template, random, users, rateLimit,
+                template, random, users, rateLimit, kafka, CLOCK,
                 Duration.ofMinutes(5), true);
     }
 
@@ -145,20 +157,27 @@ class OtpServiceImplTest {
         String otp = service.issueOtp(userId, OtpPurpose.LOGIN);
         String stored = template.opsForValue().get("auth:otp:" + userId + ":LOGIN");
         assertNotNull(stored);
-        assertTrue(!stored.equals(otp), "OTP must be stored hashed, not plaintext");
-        assertEquals(64, stored.length(), "SHA-256 hex should be 64 characters");
+        assertNotEquals(otp, stored);
+        assertEquals(64, stored.length());
     }
 
     @Test
     void nonDevModeReturnsNullPlaintext() {
         OtpServiceImpl prodSvc = new OtpServiceImpl(
-                template, random, users, rateLimit,
+                template, random, users, rateLimit, kafka, CLOCK,
                 Duration.ofMinutes(5), false);
         UUID userId = UUID.randomUUID();
         assertNull(prodSvc.issueOtp(userId, OtpPurpose.LOGIN));
     }
 
-    private static void assertNull(Object o) {
-        org.junit.jupiter.api.Assertions.assertNull(o);
+    @Test
+    void issueOtpForNotificationAlwaysReturnsPlaintext() {
+        OtpServiceImpl prodSvc = new OtpServiceImpl(
+                template, random, users, rateLimit, kafka, CLOCK,
+                Duration.ofMinutes(5), false);
+        UUID userId = UUID.randomUUID();
+        String otp = prodSvc.issueOtpForNotification(userId, OtpPurpose.LOGIN);
+        assertNotNull(otp);
+        assertEquals(6, otp.length());
     }
 }

@@ -1,0 +1,69 @@
+<!-- subject: Your admin account for the Nigerian Voting System (Demo) -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="${appName}">Nigerian Voting System</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.5; color: #222; max-width: 600px; margin: 0 auto; padding: 24px;">
+<h2 style="color: #006633;" th:text="${appName}">Nigerian Voting System</h2>
+<p>Hello,</p>
+
+<p>
+    An administrator (<strong th:text="${invitedBy}">the Super Admin</strong>)
+    has created an admin account for you on
+    <strong th:text="${appName}">Nigerian Voting System</strong>.
+</p>
+
+<p>Your login credentials:</p>
+
+<table style="margin: 16px 0; border-collapse: collapse; width: 100%;">
+    <tr>
+        <td style="padding: 8px 12px; background: #f4f4f4; font-weight: bold; width: 40%;">Login ID</td>
+        <td style="padding: 8px 12px; background: #f4f4f4; font-family: 'Courier New', monospace;" th:text="${loginId}">admin@example.com</td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px; background: #f9f9f9; font-weight: bold;">Temporary password</td>
+        <td style="padding: 8px 12px; background: #f9f9f9; font-family: 'Courier New', monospace; font-size: 16px; font-weight: bold;" th:text="${tempPassword}">Temp-AbCdEf123456</td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px; background: #f4f4f4; font-weight: bold;">Assigned scope</td>
+        <td style="padding: 8px 12px; background: #f4f4f4;" th:text="${scopeType} + ': ' + ${scopeValue}">JURISDICTION: NG/LA</td>
+    </tr>
+</table>
+
+<p style="padding: 12px; background: #fff3cd; border-left: 4px solid #ffc107; margin: 16px 0;">
+    <strong>Important:</strong> Your temporary password expires in
+    <strong th:text="${expiryHours}">72</strong> hours. You must change
+    it on first login before you can use the app. Do not share this
+    password with anyone.
+</p>
+
+<p>
+    <strong>How to log in:</strong>
+</p>
+<ol>
+    <li>Open the app.</li>
+    <li>Enter your login ID (shown above) and the temporary password.</li>
+    <li>You will be prompted to set a new permanent password.</li>
+</ol>
+
+<p>
+    <strong>If you lose your temporary password:</strong> use the
+    account recovery flow on the login screen. A one-time code will be
+    emailed to this address; you can then set a new password.
+</p>
+
+<hr style="border: none; border-top: 1px solid #ddd; margin: 24px 0;">
+
+<p style="font-size: 12px; color: #666;">
+    If you were not expecting this invitation, do not log in. Contact
+    <a th:href="'mailto:' + ${supportAddress}" th:text="${supportAddress}">support@example.com</a>
+    so we can investigate.
+</p>
+<p style="font-size: 12px; color: #666;">
+    This is a personal/demo project. It is not an official Nigerian
+    election platform and is not affiliated with INEC or NIMC.
+</p>
+</body>
+</html>

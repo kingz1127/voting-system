@@ -1,0 +1,33 @@
+Your admin account for the Nigerian Voting System (Demo)
+
+Hello,
+
+An administrator ([[${invitedBy}]]) has created an admin account for you on
+[[${appName}]].
+
+Your login credentials:
+
+    Login ID:            [[${loginId}]]
+    Temporary password:  [[${tempPassword}]]
+    Assigned scope:      [[${scopeType}]]: [[${scopeValue}]]
+
+IMPORTANT: Your temporary password expires in [[${expiryHours}]] hours.
+You must change it on first login before you can use the app. Do not share
+this password with anyone.
+
+How to log in:
+
+    1. Open the app.
+    2. Enter your login ID (shown above) and the temporary password.
+    3. You will be prompted to set a new permanent password.
+
+If you lose your temporary password: use the account recovery flow on the
+login screen. A one-time code will be emailed to this address; you can
+then set a new password.
+
+--
+If you were not expecting this invitation, do not log in. Contact
+[[${supportAddress}]] so we can investigate.
+
+This is a personal/demo project. It is not an official Nigerian election
+platform and is not affiliated with INEC or NIMC.

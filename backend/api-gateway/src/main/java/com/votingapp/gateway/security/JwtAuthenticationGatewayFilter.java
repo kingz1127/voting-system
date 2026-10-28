@@ -32,9 +32,12 @@ import java.util.Date;
  *      a. Read Authorization: Bearer <token>
  *      b. Validate signature, expiry, issuer.
  *      c. If invalid → 401.
- *      d. If valid → extract sub (userId) and role claim.
- *      e. Inject X-User-Id and X-User-Role headers.
- *      f. Forward.
+ *      d. If valid → extract sub (userId), role, firstLogin claims.
+ *      e. If firstLogin == "true":
+ *           - Allow only /auth/change-password and /auth/logout.
+ *           - All other paths → 403 {"error":"PASSWORD_CHANGE_REQUIRED"}.
+ *      f. Inject X-User-Id, X-User-Role, X-User-First-Login headers.
+ *      g. Forward.
  *
  * Runs at order 10 — after HeaderStrippingFilter (which strips client-supplied
  * X-User-* headers) but before route forwarding.
@@ -45,6 +48,16 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationGatewayFilter.class);
     private static final String BEARER = "Bearer ";
     private static final String CLAIM_ROLE = "role";
+    private static final String CLAIM_FIRST_LOGIN = "firstLogin";
+
+    /**
+     * Paths that remain accessible while firstLogin = true.
+     * The admin can only change their password or log out.
+     */
+    private static final String[] FIRST_LOGIN_ALLOWED_PATHS = {
+            "/auth/change-password",
+            "/auth/logout"
+    };
 
     private final SecretKey signingKey;
     private final String issuer;
@@ -107,6 +120,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
             Claims claims = parsed.getPayload();
             String userId = claims.getSubject();
             String roleClaim = claims.get(CLAIM_ROLE, String.class);
+            String firstLoginClaim = claims.get(CLAIM_FIRST_LOGIN, String.class);
 
             if (userId == null || roleClaim == null) {
                 return errorWriter.write(exchange, HttpStatus.UNAUTHORIZED,
@@ -121,18 +135,32 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                         "Unauthorized", "Token has invalid role claim");
             }
 
-            // Check expiry explicitly (Jwts.parser should have thrown, but
-            // belt and braces)
+            // Check expiry explicitly (belt and braces)
             Date exp = claims.getExpiration();
             if (exp == null || exp.toInstant().isBefore(java.time.Instant.now())) {
                 return errorWriter.write(exchange, HttpStatus.UNAUTHORIZED,
                         "Unauthorized", "Token expired");
             }
 
-            // Inject fresh headers
+            // ─── FIRST-LOGIN ENFORCEMENT ────────────────────────────
+            // Tokens issued before this feature have no firstLogin claim;
+            // treat them as firstLogin = false (backwards compatible).
+            boolean firstLogin = "true".equalsIgnoreCase(firstLoginClaim);
+
+            if (firstLogin && !isAllowedDuringFirstLogin(path)) {
+                log.info("Blocked request to {} because token has firstLogin=true", path);
+                return errorWriter.write(exchange, HttpStatus.FORBIDDEN,
+                        "Password change required",
+                        "You must change your password before using the application. "
+                                + "POST /auth/change-password.");
+            }
+            // ────────────────────────────────────────────────────────
+
+            // Inject fresh headers (including firstLogin for downstream services)
             ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
                     .header("X-User-Id", userId)
                     .header("X-User-Role", roleClaim)
+                    .header("X-User-First-Login", Boolean.toString(firstLogin))
                     .build();
 
             return chain.filter(exchange.mutate().request(mutatedRequest).build());
@@ -146,6 +174,19 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
             return errorWriter.write(exchange, HttpStatus.INTERNAL_SERVER_ERROR,
                     "Internal error", "An unexpected error occurred");
         }
+    }
+
+    private static boolean isAllowedDuringFirstLogin(String path) {
+        for (String allowed : FIRST_LOGIN_ALLOWED_PATHS) {
+            if (path.equals(allowed) || path.startsWith(allowed + "/")) {
+                return true;
+            }
+        }
+        // Also allow actuator for health probes
+        if (path.startsWith("/actuator/")) {
+            return true;
+        }
+        return false;
     }
 
     @Override

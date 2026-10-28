@@ -51,6 +51,7 @@ public class RecoveryServiceImpl implements RecoveryService {
     private final Clock clock;
     private final Duration recoveryTtl;
     private final Duration coolingOff;
+    private final Duration otpTtl;
 
     public RecoveryServiceImpl(StringRedisTemplate redis,
                                OtpService otpService,
@@ -61,7 +62,8 @@ public class RecoveryServiceImpl implements RecoveryService {
                                KafkaTemplate<String, Object> kafka,
                                Clock clock,
                                @Value("${app.recovery.ttl:P1D}") Duration recoveryTtl,
-                               @Value("${app.recovery.cooling-off:PT24H}") Duration coolingOff) {
+                               @Value("${app.recovery.cooling-off:PT24H}") Duration coolingOff,
+                               @Value("${app.otp.ttl:PT5M}") Duration otpTtl) {
         if (recoveryTtl.isNegative() || recoveryTtl.isZero()) {
             throw new IllegalArgumentException("app.recovery.ttl must be positive");
         }
@@ -78,6 +80,7 @@ public class RecoveryServiceImpl implements RecoveryService {
         this.clock = clock;
         this.recoveryTtl = recoveryTtl;
         this.coolingOff = coolingOff;
+        this.otpTtl = otpTtl;
     }
 
     @Override
@@ -130,13 +133,17 @@ public class RecoveryServiceImpl implements RecoveryService {
         redis.opsForHash().putAll(key, record);
         redis.expire(key, recoveryTtl);
 
-        // 5. Issue the OTP.
-        otpService.issueOtp(user.getId(), OtpPurpose.RECOVERY);
+        // 5. Issue the OTP and send it by email via the notification pipeline.
+        //    The OTP is captured here (never logged) and passed to Kafka.
+        //    This is the Scope B compromise: OTPs travel through Kafka.
+        //    See docs/notification-reliability.md for the Scope C plan.
+        String plaintextOtp = otpService.issueOtpForNotification(
+                user.getId(), OtpPurpose.RECOVERY);
+        publishOtpNotification(user, plaintextOtp);
 
         // 6. Publish the RECOVERY_ALERT notification. This is the "someone
-        //    initiated recovery on your account" email. Separate from the
-        //    OTP delivery which happens via otpService.issueOtp → its own
-        //    notification event.
+        //    initiated recovery on your account" email, giving the account
+        //    holder a chance to notice and cancel a fraudulent attempt.
         publishRecoveryAlert(user, recoveryId);
 
         log.info("Recovery started: recoveryId={} userId={} correlationId={}",
@@ -219,12 +226,10 @@ public class RecoveryServiceImpl implements RecoveryService {
                         "User account no longer exists"));
         String newHash = passwordEncoder.encode(newPassword);
         user.setPasswordHash(newHash, now);
-        user.resetFailedLogins(now);  // clear any lockout that accumulated
+        user.resetFailedLogins(now);
         users.save(user);
 
-        // 2. Invalidate all sessions. Defence in depth: the cooling-off
-        //    window should make this unnecessary, but if an attacker still
-        //    has a valid refresh token from before recovery, this closes it.
+        // 2. Invalidate all sessions.
         sessionService.deleteAllSessionsForUser(user.getId());
 
         // 3. Cleanup recovery state.
@@ -277,9 +282,6 @@ public class RecoveryServiceImpl implements RecoveryService {
 
     private void publishRecoveryAlert(UserAccount user, UUID recoveryId) {
         if (user.getEmail() == null) {
-            // No email on file — cannot notify. Log and continue.
-            // This can happen for accounts created before the email
-            // column existed (only the legacy superadmin row).
             log.warn("Recovery alert not sent: user {} has no email on file", user.getId());
             return;
         }
@@ -298,11 +300,33 @@ public class RecoveryServiceImpl implements RecoveryService {
             );
             kafka.send(KafkaTopics.NOTIFICATION_REQUESTED, user.getId().toString(), event);
         } catch (RuntimeException e) {
-            // Do not fail the recovery because the alert email could not be
-            // published. The recovery state and OTP are already in place.
-            // Log for operational visibility.
             log.warn("Failed to publish RECOVERY_ALERT for recovery {}: {}",
                     recoveryId, e.getMessage());
+        }
+    }
+
+    private void publishOtpNotification(UserAccount user, String plaintextOtp) {
+        if (user.getEmail() == null) {
+            log.warn("Recovery OTP not sent: user {} has no email on file", user.getId());
+            return;
+        }
+        try {
+            NotificationRequestedEvent event = new NotificationRequestedEvent(
+                    UUID.randomUUID(),
+                    user.getEmail(),
+                    "OTP",
+                    "EMAIL",
+                    Map.of(
+                            "otp", plaintextOtp,
+                            "expiryMinutes", String.valueOf(otpTtl.toMinutes())
+                    ),
+                    Instant.now(clock)
+            );
+            kafka.send(KafkaTopics.NOTIFICATION_REQUESTED, user.getId().toString(), event);
+            log.info("Recovery OTP notification published: userId={}", user.getId());
+        } catch (RuntimeException e) {
+            log.error("Failed to publish Recovery OTP notification for userId={}: {}",
+                    user.getId(), e.getMessage());
         }
     }
 

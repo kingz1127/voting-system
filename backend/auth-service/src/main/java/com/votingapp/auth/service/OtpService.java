@@ -36,6 +36,18 @@ public interface OtpService {
     String issueOtp(UUID userId, OtpPurpose purpose);
 
     /**
+     * Issue a new OTP and ALWAYS return the plaintext, regardless of the
+     * dev-log-otp setting. Used by callers that need to publish the OTP
+     * to the notification pipeline so it can be emailed.
+     *
+     * <p>Unlike {@link #issueOtp}, this method never logs the plaintext.
+     * The caller MUST pass it to a notification event or discard it safely.
+     *
+     * @return the plaintext OTP (always non-null)
+     */
+    String issueOtpForNotification(UUID userId, OtpPurpose purpose);
+
+    /**
      * Verify a submitted OTP. Throws:
      *   - OtpExpiredException if no OTP exists (expired or never issued)
      *   - OtpInvalidException if the code is wrong
@@ -45,7 +57,13 @@ public interface OtpService {
      */
     void verifyOtp(UUID userId, OtpPurpose purpose, String submittedCode);
 
+    /**
+     * Re-issue an OTP for a given user and purpose. Rate-limited per
+     * (userId, purpose). Anti-enumeration: same response for unknown users.
+     * Returns plaintext ONLY in dev-log-otp mode, null otherwise.
+     */
     String resendOtp(UUID userId, OtpPurpose purpose);
+
     /**
      * Delete any OTP for the given user and purpose. Used when a flow is
      * abandoned or a user logs in successfully via another factor.

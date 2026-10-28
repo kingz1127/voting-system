@@ -25,6 +25,16 @@ import java.util.UUID;
 )
 public class UserAccount {
 
+    public UserAccount(String loginId,
+                       String passwordHash,
+                       UserRole role,
+                       AccountStatus status,
+                       String appIdentityNumber,
+                       String email,
+                       Instant now) {
+        this(loginId, passwordHash, role, status, appIdentityNumber, email, true, now);
+    }
+
     public enum AccountStatus {
         PENDING_VERIFICATION,
         ACTIVE,
@@ -59,6 +69,9 @@ public class UserAccount {
 
     @Column(name = "biometric_enrolled", nullable = false)
     private boolean biometricEnrolled;
+
+    @Column(name = "first_login_completed", nullable = false)
+    private boolean firstLoginCompleted;
 
     @Column(name = "failed_login_attempts", nullable = false)
     private int failedLoginAttempts;
@@ -95,10 +108,9 @@ public class UserAccount {
     }
 
     /**
-     * Full constructor with email.
-     *
-     * @param email contact email. May be null for accounts that predate the
-     *              email column, but new accounts should always set it.
+     * Full constructor including first-login flag.
+     * Used by AdminUserServiceImpl.invite to create admins that must
+     * change their password on first login.
      */
     public UserAccount(String loginId,
                        String passwordHash,
@@ -106,6 +118,7 @@ public class UserAccount {
                        AccountStatus status,
                        String appIdentityNumber,
                        String email,
+                       boolean firstLoginCompleted,
                        Instant now) {
         this.loginId = loginId;
         this.passwordHash = passwordHash;
@@ -113,6 +126,7 @@ public class UserAccount {
         this.status = status;
         this.appIdentityNumber = appIdentityNumber;
         this.email = email;
+        this.firstLoginCompleted = firstLoginCompleted;
         this.biometricEnrolled = false;
         this.failedLoginAttempts = 0;
         this.lockedUntil = null;
@@ -136,6 +150,13 @@ public class UserAccount {
     public long getVersion() { return version; }
     public String getEmail() { return email; }
 
+    public boolean isFirstLoginCompleted() { return firstLoginCompleted; }
+
+    public void setFirstLoginCompleted(boolean completed, Instant now) {
+        this.firstLoginCompleted = completed;
+        this.updatedAt = now;
+    }
+    
     public void setEmail(String email, Instant now) {
         this.email = email;
         this.updatedAt = now;

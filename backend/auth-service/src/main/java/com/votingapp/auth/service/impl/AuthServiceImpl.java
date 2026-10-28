@@ -107,15 +107,19 @@ public class AuthServiceImpl implements AuthService {
                 request.forceLogout()
         );
 
+        boolean firstLogin = !user.isFirstLoginCompleted();
+
         String accessToken = jwtService.issueAccessToken(
-                user.getId(), user.getRole(), sessionId);
+                user.getId(), user.getRole(), sessionId, firstLogin);
 
         Instant accessExpiry = now.plus(jwtProperties.accessTokenTtl());
 
-        log.info("Login success: userId={} sessionId={}", user.getId(), sessionId);
+        log.info("Login success: userId={} sessionId={} firstLogin={}",
+                user.getId(), sessionId, firstLogin);
 
         return new LoginResponse(
-                accessToken, accessExpiry, refreshToken, sessionId, user.getRole());
+                accessToken, accessExpiry, refreshToken, sessionId,
+                user.getRole(), firstLogin);
     }
 
     @Override
@@ -150,8 +154,9 @@ public class AuthServiceImpl implements AuthService {
         UserAccount user = users.findById(info.userId())
                 .orElseThrow(InvalidRefreshTokenException::new);
 
+        boolean firstLogin = !user.isFirstLoginCompleted();
         String accessToken = jwtService.issueAccessToken(
-                user.getId(), user.getRole(), request.sessionId());
+                user.getId(), user.getRole(), request.sessionId(), firstLogin);
         Instant accessExpiry = Instant.now(clock).plus(jwtProperties.accessTokenTtl());
 
         log.debug("Refresh success: sessionId={}", request.sessionId());

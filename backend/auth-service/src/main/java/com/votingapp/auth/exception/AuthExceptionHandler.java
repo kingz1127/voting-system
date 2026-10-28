@@ -126,6 +126,30 @@ public class AuthExceptionHandler {
                 req, Map.of());
     }
 
+    @ExceptionHandler(com.votingapp.auth.service.AdminUserService.DuplicateAdminException.class)
+    public ResponseEntity<ApiErrorResponse> handleDuplicateAdmin(
+            com.votingapp.auth.service.AdminUserService.DuplicateAdminException ex,
+            HttpServletRequest req) {
+        return build(HttpStatus.CONFLICT, "Admin already exists",
+                ex.getMessage(), req, Map.of());
+    }
+
+    @ExceptionHandler(com.votingapp.auth.service.AdminUserService.AdminNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleAdminNotFound(
+            com.votingapp.auth.service.AdminUserService.AdminNotFoundException ex,
+            HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND, "Admin not found",
+                ex.getMessage(), req, Map.of());
+    }
+
+    @ExceptionHandler(com.votingapp.auth.service.AdminUserService.InvalidAdminOperationException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidAdminOperation(
+            com.votingapp.auth.service.AdminUserService.InvalidAdminOperationException ex,
+            HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "Invalid admin operation",
+                ex.getMessage(), req, Map.of());
+    }
+
     @ExceptionHandler(RateLimitService.RateLimitExceededException.class)
     public ResponseEntity<ApiErrorResponse> handleRateLimit(RateLimitService.RateLimitExceededException ex,
                                                             HttpServletRequest req) {

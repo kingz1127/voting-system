@@ -71,7 +71,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/otp/verify").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/otp/resend").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/recovery/**").permitAll()
-
+                        // /auth/change-password requires authentication but
+                        // must be allowed for PENDING_VERIFICATION accounts.
+                        // The gateway enforces the "must change password"
+                        // gate for all other endpoints.
+                        .requestMatchers(HttpMethod.POST, "/auth/change-password").authenticated()
                         // Internal service-to-service endpoints. Auth is enforced
                         // INSIDE the controller via X-Service-Token. Fail-closed
                         // if the token is not configured (returns 401).
