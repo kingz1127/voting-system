@@ -1,4 +1,13 @@
+
 name: ${COMPOSE_PROJECT_NAME:-votingapp}
+
+# Shared healthcheck timing for all Java services.
+# Change it here once and it applies everywhere.
+x-java-health-timing: &java-health-timing
+  interval: 15s
+  timeout: 10s
+  retries: 30
+  start_period: 120s
 
 networks:
   voting-net:
@@ -50,6 +59,7 @@ services:
     image: apache/kafka:3.9.0
     container_name: votingapp-kafka
     restart: unless-stopped
+    init: true
     environment:
       KAFKA_NODE_ID: ${KAFKA_BROKER_ID}
       KAFKA_PROCESS_ROLES: broker,controller
@@ -60,18 +70,22 @@ services:
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: ${KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR}
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: ${KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR}
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: ${KAFKA_TRANSACTION_STATE_LOG_MIN_ISR}
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: ${KAFKA_AUTO_CREATE_TOPICS_ENABLE}
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafkadata:/var/lib/kafka/data
     ports:
       - "9092:9092"
       - "29092:29092"
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/9092' || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 30s
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
     networks: [voting-net]
 
   identity-service:
@@ -99,11 +113,8 @@ services:
       redis:    { condition: service_healthy }
       kafka:    { condition: service_healthy }
     healthcheck:
+      <<: *java-health-timing
       test: ["CMD-SHELL", "wget -qO- http://localhost:${IDENTITY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
     networks: [voting-net]
 
   auth-service:
@@ -128,17 +139,14 @@ services:
     ports:
       - "${AUTH_PORT}:${AUTH_PORT}"
     depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
+      postgres:         { condition: service_healthy }
+      redis:            { condition: service_healthy }
+      kafka:            { condition: service_healthy }
       identity-service: { condition: service_healthy }
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${AUTH_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
-    networks: [ voting-net ]
+      <<: *java-health-timing
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${AUTH_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+    networks: [voting-net]
 
   election-service:
     build:
@@ -165,11 +173,8 @@ services:
       redis:    { condition: service_healthy }
       kafka:    { condition: service_healthy }
     healthcheck:
+      <<: *java-health-timing
       test: ["CMD-SHELL", "wget -qO- http://localhost:${ELECTION_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
     networks: [voting-net]
 
   candidate-service:
@@ -201,11 +206,8 @@ services:
       auth-service:     { condition: service_healthy }
       election-service: { condition: service_healthy }
     healthcheck:
+      <<: *java-health-timing
       test: ["CMD-SHELL", "wget -qO- http://localhost:${CANDIDATE_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
     networks: [voting-net]
 
   voter-service:
@@ -230,17 +232,14 @@ services:
     ports:
       - "${VOTER_PORT}:${VOTER_PORT}"
     depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
+      postgres:         { condition: service_healthy }
+      redis:            { condition: service_healthy }
+      kafka:            { condition: service_healthy }
       identity-service: { condition: service_healthy }
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${VOTER_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
-    networks: [ voting-net ]
+      <<: *java-health-timing
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${VOTER_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+    networks: [voting-net]
 
   ballot-service:
     build:
@@ -266,18 +265,15 @@ services:
     ports:
       - "${BALLOT_PORT}:${BALLOT_PORT}"
     depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
-      voter-service: { condition: service_healthy }
+      postgres:         { condition: service_healthy }
+      redis:            { condition: service_healthy }
+      kafka:            { condition: service_healthy }
+      voter-service:    { condition: service_healthy }
       election-service: { condition: service_healthy }
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${BALLOT_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
-    networks: [ voting-net ]
+      <<: *java-health-timing
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${BALLOT_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+    networks: [voting-net]
 
   tally-service:
     build:
@@ -302,17 +298,14 @@ services:
     ports:
       - "${TALLY_PORT}:${TALLY_PORT}"
     depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
+      postgres:         { condition: service_healthy }
+      redis:            { condition: service_healthy }
+      kafka:            { condition: service_healthy }
       election-service: { condition: service_healthy }
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${TALLY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
-    networks: [ voting-net ]
+      <<: *java-health-timing
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${TALLY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+    networks: [voting-net]
 
   live-results-service:
     build:
@@ -333,16 +326,13 @@ services:
     ports:
       - "${LIVE_RESULTS_PORT}:${LIVE_RESULTS_PORT}"
     depends_on:
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
+      redis:         { condition: service_healthy }
+      kafka:         { condition: service_healthy }
       tally-service: { condition: service_healthy }
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${LIVE_RESULTS_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
-    networks: [ voting-net ]
+      <<: *java-health-timing
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${LIVE_RESULTS_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+    networks: [voting-net]
 
   notification-service:
     build:
@@ -366,15 +356,12 @@ services:
       - "${NOTIFICATION_PORT}:${NOTIFICATION_PORT}"
     depends_on:
       postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+      kafka:    { condition: service_healthy }
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${NOTIFICATION_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
-    networks: [ voting-net ]
+      <<: *java-health-timing
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${NOTIFICATION_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+    networks: [voting-net]
 
   audit-service:
     build:
@@ -398,15 +385,12 @@ services:
       - "${AUDIT_PORT}:${AUDIT_PORT}"
     depends_on:
       postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+      kafka:    { condition: service_healthy }
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${AUDIT_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
-    networks: [ voting-net ]
+      <<: *java-health-timing
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${AUDIT_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+    networks: [voting-net]
 
   api-gateway:
     build:
@@ -436,21 +420,18 @@ services:
     ports:
       - "${GATEWAY_PORT}:${GATEWAY_PORT}"
     depends_on:
-      redis: { condition: service_healthy }
-      identity-service: { condition: service_healthy }
-      auth-service: { condition: service_healthy }
-      election-service: { condition: service_started }
-      candidate-service: { condition: service_started }
-      voter-service: { condition: service_started }
-      ballot-service: { condition: service_started }
-      tally-service: { condition: service_started }
+      redis:                { condition: service_healthy }
+      identity-service:     { condition: service_healthy }
+      auth-service:         { condition: service_healthy }
+      election-service:     { condition: service_started }
+      candidate-service:    { condition: service_started }
+      voter-service:        { condition: service_started }
+      ballot-service:       { condition: service_started }
+      tally-service:        { condition: service_started }
       live-results-service: { condition: service_started }
       notification-service: { condition: service_started }
-      audit-service: { condition: service_started }
+      audit-service:        { condition: service_started }
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${GATEWAY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 60s
-    networks: [ voting-net ]
+      <<: *java-health-timing
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${GATEWAY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+    networks: [voting-net]

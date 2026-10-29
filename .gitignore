@@ -37,3 +37,68 @@ voting-app/android/.gradle/
 voting-app/ios/Pods/
 voting-app/ios/build/*.tar
 backend/k8s/02-secret.yaml
+
+
+# ─── Frontend (React + React Native) ─────────────────────────────────
+# Paths are relative to repo root. Some overlap with node_modules/
+# above is intentional — different tools create different artifacts.
+
+# Frontend env (never commit real values)
+frontend/apps/web/.env
+frontend/apps/web/.env.*
+!frontend/apps/web/.env.example
+frontend/apps/mobile/.env
+frontend/apps/mobile/.env.*
+!frontend/apps/mobile/.env.example
+
+# React Native Android artifacts
+frontend/apps/mobile/android/app/build/
+frontend/apps/mobile/android/app/.cxx/
+frontend/apps/mobile/android/.gradle/
+frontend/apps/mobile/android/build/
+frontend/apps/mobile/android/local.properties
+frontend/apps/mobile/android/key.properties
+frontend/apps/mobile/android/app/debug.keystore
+frontend/apps/mobile/android/app/release.keystore
+*.keystore
+!debug.keystore
+
+# React Native iOS artifacts
+frontend/apps/mobile/ios/Pods/
+frontend/apps/mobile/ios/build/
+frontend/apps/mobile/ios/DerivedData/
+frontend/apps/mobile/ios/*.xcworkspace/xcuserdata/
+frontend/apps/mobile/ios/*.xcodeproj/xcuserdata/
+frontend/apps/mobile/ios/*.xcodeproj/project.xcworkspace/xcuserdata/
+frontend/apps/mobile/ios/*.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+
+# Metro / React Native cache
+frontend/apps/mobile/.metro-cache/
+frontend/apps/mobile/.metro-health-check*
+frontend/apps/mobile/.expo/
+frontend/apps/mobile/*.jks
+
+# Vite build output and cache
+frontend/apps/web/dist/
+frontend/apps/web/.vite/
+frontend/apps/web/coverage/
+frontend/apps/mobile/coverage/
+
+# TypeScript build info
+*.tsbuildinfo
+frontend/apps/*/tsconfig.tsbuildinfo
+
+# Jest
+frontend/apps/*/junit.xml
+
+# Vite dev server crash dumps
+frontend/apps/web/vite.config.ts.timestamp-*

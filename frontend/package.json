@@ -1,0 +1,19 @@
+{
+  "name": "nigerian-voting-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "shared",
+    "apps/mobile",
+    "apps/web"
+  ],
+  "scripts": {
+    "web:dev": "npm --workspace apps/web run dev",
+    "web:build": "npm --workspace apps/web run build",
+    "mobile:start": "npm --workspace apps/mobile run start",
+    "mobile:ios": "npm --workspace apps/mobile run ios",
+    "mobile:android": "npm --workspace apps/mobile run android",
+    "typecheck": "npm --workspace apps/web run typecheck && npm --workspace apps/mobile run typecheck",
+    "test": "npm --workspace apps/web run test && npm --workspace apps/mobile run test"
+  }
+}
