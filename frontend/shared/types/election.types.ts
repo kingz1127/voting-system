@@ -1,16 +1,12 @@
-/**
- * Contract: docs/api-reference.md (Batch 11.3).
- * Fields mirror the election-service DTOs.
- */
-export type ElectionStatus = 'SCHEDULED' | 'ACTIVE' | 'CLOSED';
+import type {
+  ElectionStatus as _ElectionStatus,
+  OfficeType as _OfficeType,
+} from '../constants/enums';
 
-export type OfficeType =
-  | 'PRESIDENT'
-  | 'GOVERNOR'
-  | 'SENATOR'
-  | 'HOUSE_OF_REPS'
-  | 'CHAIRMAN'
-  | 'COUNCILLOR';
+// Re-export the canonical enums so `import { ElectionStatus } from '@nv/shared'`
+// still works, while `shared/constants/enums.ts` remains the single source.
+export type ElectionStatus = _ElectionStatus;
+export type OfficeType = _OfficeType;
 
 export type JurisdictionLevel =
   | 'NATIONAL'
@@ -23,8 +19,8 @@ export type JurisdictionLevel =
 export interface ElectionCycle {
   id: string;
   year: number;
-  startDateTime: string; // ISO 8601
-  endDateTime: string;   // ISO 8601
+  startDateTime: string;
+  endDateTime: string;
   status: ElectionStatus;
 }
 

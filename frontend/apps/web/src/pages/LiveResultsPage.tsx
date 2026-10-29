@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
 import type {
-  ElectionCycle,
   LiveConnectionStatus,
   LiveResultsMessage,
   Office,
@@ -19,18 +18,11 @@ import { config } from '../constants/config';
 /**
  * Public live results. No login required.
  *
- * Per Master Frontend Prompt §4: "anyone can view aggregated results, no
- * login required". CORS on the gateway must allow the web origin — if
- * the WS endpoint is directly on 8089 (backend gap), CORS still applies
- * to the SockJS handshake.
- *
- * Behavior:
- *   - Loads election cycles, picks the first ACTIVE (or most recent
- *     CLOSED) — falls back to user-selected.
- *   - Loads offices for that cycle, picks the first.
- *   - Shows a REST snapshot, then upgrades to WS for live updates.
- *   - WS disconnect shows "reconnecting…" banner + "last updated at".
- *     Never flashes "0" or stale-looking data on reconnect.
+ * Every render path (loading, error, empty, populated) renders a well-
+ * formed page with a level-one heading. This is not cosmetic: axe-core
+ * `page-has-heading-one` is a real WCAG 1.3.1 (Info and Relationships)
+ * concern, and the empty states are user-visible states, not internal
+ * intermediate screens.
  */
 export function LiveResultsPage() {
   const reduce = useReducedMotion();
@@ -74,21 +66,17 @@ export function LiveResultsPage() {
   });
 
   useEffect(() => {
-    // Reset on office change; snapshot will repopulate.
     setMessages([]);
   }, [effectiveCycleId, effectiveOfficeId]);
 
   useEffect(() => {
     if (!effectiveCycleId || !effectiveOfficeId) return;
-    // Clean up previous connection
     socketRef.current?.close();
     const handle = connectLiveResults(
       effectiveCycleId,
       effectiveOfficeId,
       (msg) => {
         setMessages((prev) => {
-          // Keep last 50 messages; each keyed by candidateId so the chart
-          // always shows the freshest count per candidate.
           const filtered = prev.filter((m) => m.candidateId !== msg.candidateId);
           return [...filtered, msg].slice(-50);
         });
@@ -99,43 +87,88 @@ export function LiveResultsPage() {
     return () => handle.close();
   }, [effectiveCycleId, effectiveOfficeId]);
 
-  // ---- Guards ----------------------------------------------------------
+  // ---- Guards — each renders a full, well-formed page ----
+
   if (cyclesQuery.isPending) {
-    return <Loading />;
-  }
-  if (cyclesQuery.isError) {
-    return <ErrorView error={cyclesQuery.error} onRetry={() => cyclesQuery.refetch()} />;
-  }
-  if (!effectiveCycleId) {
     return (
-      <main style={shellStyle}>
-        <h1 style={h1Style}>Live results</h1>
-        <p style={{ color: colors.textMuted }}>No elections have been created yet.</p>
-        <Disclaimer compact />
-      </main>
+      <PageShell busy ariaLabel="Loading live results">
+        <div
+          style={{
+            height: 32,
+            width: 220,
+            background: colors.surface,
+            borderRadius: radius.sm,
+          }}
+        />
+        <div
+          style={{
+            height: 200,
+            background: colors.surface,
+            borderRadius: radius.md,
+            marginTop: spacing[4],
+          }}
+        />
+      </PageShell>
     );
   }
+
+  if (cyclesQuery.isError) {
+    const norm = normalizeApiError(cyclesQuery.error);
+    return (
+      <PageShell>
+        <div
+          role="alert"
+          style={{
+            background: colors.dangerSubtle,
+            color: colors.danger,
+            padding: spacing[3],
+            borderRadius: radius.md,
+            marginTop: spacing[2],
+          }}
+        >
+          {norm.message}
+        </div>
+        <div style={{ marginTop: spacing[3] }}>
+          <Button onClick={() => cyclesQuery.refetch()}>Try again</Button>
+        </div>
+      </PageShell>
+    );
+  }
+
+  if (!effectiveCycleId) {
+    return (
+      <PageShell>
+        <p style={{ color: colors.textMuted, marginTop: spacing[2] }}>
+          No elections have been created yet.
+        </p>
+        <div style={{ marginTop: spacing[4] }}>
+          <Disclaimer compact />
+        </div>
+      </PageShell>
+    );
+  }
+
   if (!effectiveOfficeId) {
     return (
-      <main style={shellStyle}>
-        <h1 style={h1Style}>Live results</h1>
-        <p style={{ color: colors.textMuted }}>
+      <PageShell>
+        <p style={{ color: colors.textMuted, marginTop: spacing[2] }}>
           This election has no offices yet. Results will appear once offices
           and candidates are added.
         </p>
-        <Disclaimer compact />
-      </main>
+        <div style={{ marginTop: spacing[4] }}>
+          <Disclaimer compact />
+        </div>
+      </PageShell>
     );
   }
+
+  // ---- Populated ----
 
   const cycle = cyclesQuery.data.find((c) => c.id === effectiveCycleId)!;
   const office = officesQuery.data?.find((o) => o.id === effectiveOfficeId);
   const snapshot = snapshotQuery.data;
-  const chartData = messages.length > 0
-    ? messages
-    : snapshot
-    ? [{ ...snapshot }]
-    : [];
+  const chartData =
+    messages.length > 0 ? messages : snapshot ? [{ ...snapshot }] : [];
   const lastUpdated = chartData.reduce<string | null>(
     (latest, m) => (!latest || m.updatedAt > latest ? m.updatedAt : latest),
     null,
@@ -162,7 +195,13 @@ export function LiveResultsPage() {
           Public · No login required
         </p>
         <h1 style={h1Style}>Live results</h1>
-        <p style={{ color: colors.textMuted, fontSize: typography.size.sm, marginTop: spacing[1] }}>
+        <p
+          style={{
+            color: colors.textMuted,
+            fontSize: typography.size.sm,
+            marginTop: spacing[1],
+          }}
+        >
           {cycle.year} election · {cycle.status}
           {office ? ` · ${officeTitle(office)} — ${office.jurisdictionValue}` : ''}
         </p>
@@ -172,11 +211,21 @@ export function LiveResultsPage() {
         <Disclaimer />
       </div>
 
-      <div style={{ display: 'flex', gap: spacing[3], flexWrap: 'wrap', marginBottom: spacing[4] }}>
+      <div
+        style={{
+          display: 'flex',
+          gap: spacing[3],
+          flexWrap: 'wrap',
+          marginBottom: spacing[4],
+        }}
+      >
         <Selector
           label="Election"
           value={effectiveCycleId}
-          options={cyclesQuery.data.map((c) => ({ id: c.id, label: `${c.year} (${c.status})` }))}
+          options={cyclesQuery.data.map((c) => ({
+            id: c.id,
+            label: `${c.year} (${c.status})`,
+          }))}
           onChange={(id) => {
             setSelectedCycleId(id);
             setSelectedOfficeId(null);
@@ -227,11 +276,26 @@ export function LiveResultsPage() {
               const pct = (m.newCount / max) * 100;
               return (
                 <div key={m.candidateId}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: typography.size.sm, marginBottom: 4 }}>
-                    <span style={{ fontFamily: 'monospace', color: colors.textMuted, fontSize: typography.size.xs }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: typography.size.sm,
+                      marginBottom: 4,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: 'monospace',
+                        color: colors.textMuted,
+                        fontSize: typography.size.xs,
+                      }}
+                    >
                       Candidate {m.candidateId.slice(0, 8)}…
                     </span>
-                    <span style={{ fontWeight: 600 }}>{m.newCount.toLocaleString()}</span>
+                    <span style={{ fontWeight: 600 }}>
+                      {m.newCount.toLocaleString()}
+                    </span>
                   </div>
                   <div
                     style={{
@@ -244,7 +308,10 @@ export function LiveResultsPage() {
                     <motion.div
                       initial={{ width: 0 }}
                       animate={{ width: `${pct}%` }}
-                      transition={{ duration: reduce ? 0 : 0.4, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{
+                        duration: reduce ? 0 : 0.4,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
                       style={{
                         background: colors.primary,
                         height: '100%',
@@ -259,12 +326,25 @@ export function LiveResultsPage() {
       )}
 
       {snapshotQuery.isError && (
-        <div role="alert" style={{ marginTop: spacing[3], color: colors.danger, fontSize: typography.size.sm }}>
+        <div
+          role="alert"
+          style={{
+            marginTop: spacing[3],
+            color: colors.danger,
+            fontSize: typography.size.sm,
+          }}
+        >
           Snapshot failed: {normalizeApiError(snapshotQuery.error).message}
         </div>
       )}
 
-      <p style={{ marginTop: spacing[6], fontSize: typography.size.xs, color: colors.textMuted }}>
+      <p
+        style={{
+          marginTop: spacing[6],
+          fontSize: typography.size.xs,
+          color: colors.textMuted,
+        }}
+      >
         Aggregate counts only. Individual votes are never shown. Support:{' '}
         <a href={`mailto:${config.supportEmail}`} style={{ color: colors.primary }}>
           {config.supportEmail}
@@ -289,7 +369,15 @@ function Selector({
   const inputId = `select-${label.replace(/\s+/g, '-').toLowerCase()}`;
   return (
     <div>
-      <label htmlFor={inputId} style={{ display: 'block', fontSize: typography.size.xs, color: colors.textMuted, marginBottom: 4 }}>
+      <label
+        htmlFor={inputId}
+        style={{
+          display: 'block',
+          fontSize: typography.size.xs,
+          color: colors.textMuted,
+          marginBottom: 4,
+        }}
+      >
         {label}
       </label>
       <select
@@ -337,7 +425,9 @@ function ConnectionBanner({
     return (
       <div style={{ ...style, background: colors.successSubtle, color: colors.success }}>
         <span>● Live — updating automatically</span>
-        {lastUpdated && <span>Last updated {new Date(lastUpdated).toLocaleTimeString()}</span>}
+        {lastUpdated && (
+          <span>Last updated {new Date(lastUpdated).toLocaleTimeString()}</span>
+        )}
       </div>
     );
   }
@@ -345,7 +435,9 @@ function ConnectionBanner({
     return (
       <div style={{ ...style, background: colors.warningSubtle, color: colors.warning }}>
         <span>◌ Reconnecting…</span>
-        {lastUpdated && <span>Showing data from {new Date(lastUpdated).toLocaleTimeString()}</span>}
+        {lastUpdated && (
+          <span>Showing data from {new Date(lastUpdated).toLocaleTimeString()}</span>
+        )}
       </div>
     );
   }
@@ -353,7 +445,9 @@ function ConnectionBanner({
     return (
       <div style={{ ...style, background: colors.dangerSubtle, color: colors.danger }}>
         <span>● Disconnected</span>
-        {lastUpdated && <span>Last updated {new Date(lastUpdated).toLocaleTimeString()}</span>}
+        {lastUpdated && (
+          <span>Last updated {new Date(lastUpdated).toLocaleTimeString()}</span>
+        )}
       </div>
     );
   }
@@ -364,26 +458,21 @@ function ConnectionBanner({
   );
 }
 
-function Loading() {
+function PageShell({
+  children,
+  busy,
+  ariaLabel,
+  title = 'Live results',
+}: {
+  children: React.ReactNode;
+  busy?: boolean;
+  ariaLabel?: string;
+  title?: string;
+}) {
   return (
-    <main style={shellStyle} aria-busy="true" aria-label="Loading live results">
-      <div style={{ height: 32, width: 220, background: colors.surface, borderRadius: radius.sm }} />
-      <div style={{ height: 200, background: colors.surface, borderRadius: radius.md, marginTop: spacing[4] }} />
-    </main>
-  );
-}
-
-function ErrorView({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const norm = normalizeApiError(error);
-  return (
-    <main style={shellStyle}>
-      <h1 style={h1Style}>Couldn't load live results</h1>
-      <div role="alert" style={{ background: colors.dangerSubtle, color: colors.danger, padding: spacing[3], borderRadius: radius.md }}>
-        {norm.message}
-      </div>
-      <div style={{ marginTop: spacing[3] }}>
-        <Button onClick={onRetry}>Try again</Button>
-      </div>
+    <main aria-busy={busy || undefined} aria-label={ariaLabel} style={shellStyle}>
+      <h1 style={h1Style}>{title}</h1>
+      {children}
     </main>
   );
 }
@@ -407,4 +496,7 @@ const shellStyle: React.CSSProperties = {
   color: colors.text,
 };
 
-const h1Style: React.CSSProperties = { margin: 0, fontSize: typography.size['2xl'] };
+const h1Style: React.CSSProperties = {
+  margin: 0,
+  fontSize: typography.size['2xl'],
+};

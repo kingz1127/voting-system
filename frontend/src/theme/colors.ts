@@ -24,7 +24,7 @@ export const colors = {
 
   // Text
   text: '#111827',
-  textMuted: '#4B5563',
+  textMuted: '#374151',
   textOnPrimary: '#FFFFFF',
   textDisabled: '#9CA3AF',
 

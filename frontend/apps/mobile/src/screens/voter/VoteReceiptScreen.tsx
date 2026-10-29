@@ -4,7 +4,7 @@ import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from '../../components/Button';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
+import { colors, radius, spacing, typography } from '../../theme';
 import { config } from '../../constants/config';
 import type { VoterStackParamList } from '../../navigation/VoterStack';
 

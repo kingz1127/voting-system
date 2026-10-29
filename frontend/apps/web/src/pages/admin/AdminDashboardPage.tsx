@@ -5,10 +5,9 @@ import { useAuthStore } from '../../store/authStore';
 import { voterApi } from '../../api/voterApi';
 import { electionApi } from '../../api/electionApi';
 import { normalizeApiError } from '../../api/client';
-import { Button } from '../../components/Button';
-import { Disclaimer } from '../../components/Disclaimer';
 import { colors, radius, spacing, typography } from '../../../../../src/theme';
 import { config } from '../../constants/config';
+import { Disclaimer } from '../../components/Disclaimer';
 
 /**
  * Scoped admin dashboard. The frontend cannot enforce scope beyond what
@@ -94,6 +93,35 @@ export function AdminDashboardPage() {
               No election is currently active.
             </p>
           )}
+        </Card>
+
+                <Card title="Register candidate">
+          <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
+            Add a candidate to a race within your assigned scope.
+          </p>
+          <Link to="/admin/candidates/register" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
+            Register a candidate →
+          </Link>
+        </Card>
+
+        <Card title="Candidates">
+          <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
+            {user.role === 'SUPER_ADMIN'
+              ? 'Approve or reject pending candidates.'
+              : 'View candidates in your scope.'}
+          </p>
+          <Link to="/admin/candidates" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
+            Open candidate list →
+          </Link>
+        </Card>
+
+                <Card title="My assignments">
+          <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
+            See which offices and jurisdictions you can act on.
+          </p>
+          <Link to="/admin/assignments" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
+            View my scope →
+          </Link>
         </Card>
 
         <Card title="Live results">

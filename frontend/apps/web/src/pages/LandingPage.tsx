@@ -36,7 +36,7 @@ export function LandingPage() {
         };
 
   return (
-    <main
+    <main id="main"
       style={{
         fontFamily: typography.fontFamily.regular,
         color: colors.text,
@@ -113,6 +113,11 @@ export function LandingPage() {
           >
             View live results (coming soon)
           </Button>
+
+          <Link to="/lookup" style={{ textDecoration: 'none' }}>
+  <Button variant="secondary">Check voter status</Button>
+</Link>
+
         </motion.div>
       </section>
 

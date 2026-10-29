@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
-import type { Ballot, BallotOffice, ElectionCycle } from '@nv/shared';
+import type { BallotOffice, ElectionCycle } from '@nv/shared';
 import { electionApi } from '../../api/electionApi';
 import { ballotApi } from '../../api/ballotApi';
 import { normalizeApiError } from '../../api/client';

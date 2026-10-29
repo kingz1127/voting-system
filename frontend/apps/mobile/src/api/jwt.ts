@@ -1,15 +1,51 @@
 import type { AuthenticatedUser } from '@nv/shared';
 
 /**
- * Decode a JWT payload WITHOUT signature verification.
- *
- * Safe because the token was just issued by the backend and is only
- * used to read claims for UI rendering. Authorization is enforced
- * server-side. See the identical note in apps/web/src/api/jwt.ts.
- *
- * BACKEND GAP: requires `sub` and `role` claims. If either is missing,
- * we must add a /auth/me endpoint.
+ * Minimal base64 decode. Avoids `globalThis.atob` because the mobile
+ * TS `lib` set doesn't include it (RN 0.75 provides it at runtime, but
+ * TS doesn't know). Base64url is converted to standard base64 first.
  */
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function b64Decode(input: string): string {
+  // Convert base64url → base64
+  let s = input.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4 !== 0) s += '=';
+  s = s.replace(/=+$/, '');
+
+  let bits = 0;
+  let value = 0;
+  const output: number[] = [];
+
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    const idx = B64.indexOf(c);
+    if (idx === -1) throw new Error('Invalid base64');
+    value = (value << 6) | idx;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      output.push((value >> bits) & 0xff);
+    }
+  }
+
+  // Decode UTF-8
+  let result = '';
+  for (let i = 0; i < output.length; i++) {
+    result += String.fromCharCode(output[i]);
+  }
+  try {
+    return decodeURIComponent(
+      result
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join(''),
+    );
+  } catch {
+    return result;
+  }
+}
+
 export function decodeJwt(token: string): AuthenticatedUser {
   const parts = token.split('.');
   if (parts.length !== 3) {
@@ -18,11 +54,7 @@ export function decodeJwt(token: string): AuthenticatedUser {
 
   let payload: Record<string, unknown>;
   try {
-    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
-    // atob is available in RN via Hermes polyfill for the JSC fallback;
-    // for older RN setups we use a small manual decoder.
-    payload = JSON.parse(base64Decode(padded));
+    payload = JSON.parse(b64Decode(parts[1]));
   } catch {
     throw new Error('Unable to decode JWT payload.');
   }
@@ -38,17 +70,13 @@ export function decodeJwt(token: string): AuthenticatedUser {
     );
   }
   if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'VOTER') {
-    throw new Error('JWT `role` claim is missing or has an unexpected value: ' + String(role));
+    throw new Error(
+      'JWT `role` claim is missing or has an unexpected value: ' + String(role),
+    );
   }
   if (typeof exp !== 'number') {
     throw new Error('JWT is missing a numeric `exp` claim.');
   }
 
   return { id: sub, role, tokenExpiresAt: exp };
-}
-
-function base64Decode(input: string): string {
-  // RN has global.atob in modern versions; fall back if not present.
-  if (typeof globalThis.atob === 'function') return globalThis.atob(input);
-  throw new Error('No base64 decoder available in this runtime.');
 }

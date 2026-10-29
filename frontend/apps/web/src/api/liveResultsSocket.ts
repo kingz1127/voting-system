@@ -67,7 +67,7 @@ export function connectLiveResults(
           }
         } catch {
           // Malformed message — ignore, do not crash. Logged in dev only.
-          if (__DEV__) {
+                    if (import.meta.env.DEV)  {
             // eslint-disable-next-line no-console
             console.warn('[liveResultsSocket] Unparseable message:', frame.body);
           }

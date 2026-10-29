@@ -4,7 +4,11 @@ import { colors, radius, spacing, typography } from '../../../../src/theme';
 
 type Variant = 'primary' | 'secondary' | 'danger';
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps
+  extends Omit<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    'onAnimationStart' | 'onDragStart' | 'onDragEnd' | 'onDrag'
+  > {
   variant?: Variant;
   loading?: boolean;
   fullWidth?: boolean;
@@ -39,7 +43,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={isDisabled}
         aria-busy={loading || undefined}
         aria-disabled={isDisabled || undefined}
-        style={{
+                style={{
           background: isDisabled ? colors.primaryDisabled : bg[variant],
           color: fg[variant],
           border: variant === 'secondary' ? `1px solid ${colors.border}` : 'none',
@@ -55,7 +59,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           alignItems: 'center',
           justifyContent: 'center',
           gap: spacing[2],
+          // WCAG 2.4.7 (Focus Visible): explicit focus ring.
+          // We use outline (not box-shadow) so it renders outside the
+          // border-radius correctly and doesn't get clipped.
+          outlineColor: colors.primary,
+          outlineWidth: 2,
+          outlineStyle: 'solid',
+          outlineOffset: 2,
           ...style,
+        }}
+        onFocus={(e) => {
+          // Ensure the outline is visible on keyboard focus only — mouse
+          // clicks do not warrant a ring, matching platform conventions.
+          if (e.currentTarget.matches(':focus-visible')) {
+            e.currentTarget.style.outlineColor = colors.primary;
+          }
         }}
         {...rest}
       >

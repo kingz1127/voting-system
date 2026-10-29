@@ -17,7 +17,7 @@ import { challengeIssued, sessionError, sessionStarted } from '../../store/authS
 import { Button } from '../../components/Button';
 import { TextInput } from '../../components/TextInput';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, spacing, typography } from '../../../../../src/theme';
+import { colors, spacing, typography } from '../../theme';
 import { config } from '../../constants/config';
 import { secureStorage } from '../../services/secureStorage';
 import type { AuthStackParamList } from '../../navigation/AuthStack';

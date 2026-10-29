@@ -16,7 +16,7 @@ import { liveResultsApi } from '../../api/liveResultsApi';
 import { connectLiveResults, type LiveResultsHandle } from '../../api/liveResultsSocket';
 import { normalizeApiError } from '../../api/client';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
+import { colors, radius, spacing, typography } from '../../theme';
 import { config } from '../../constants/config';
 
 export function LiveResultsScreen() {

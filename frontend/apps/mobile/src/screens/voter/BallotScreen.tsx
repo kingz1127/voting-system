@@ -16,7 +16,7 @@ import { ballotApi } from '../../api/ballotApi';
 import { normalizeApiError } from '../../api/client';
 import { Button } from '../../components/Button';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
+import { colors, radius, spacing, typography } from '../../theme';
 import { config } from '../../constants/config';
 import type { VoterStackParamList } from '../../navigation/VoterStack';
 
