@@ -43,16 +43,14 @@ describe('AdminLoginPage', () => {
   });
 
   it('always sends username, never voterId', async () => {
-    vi.mocked(authApi.login).mockResolvedValueOnce({
-      accessToken: fakeJwt({
-        sub: 'u2',
-        role: 'SUPER_ADMIN',
-        exp: Math.floor(Date.now() / 1000) + 600,
-      }),
-      refreshToken: 'r2',
-      expiresIn: 900,
-      biometricRequired: false,
-    });
+    vi.mocked(authApi.login as any).mockResolvedValueOnce({
+  accessToken: fakeJwt({ sub: 'u2', role: 'SUPER_ADMIN', exp: Math.floor(Date.now() / 1000) + 600 }),
+  accessTokenExpiresAt: '2027-01-01T00:00:00Z',
+  refreshToken: 'r2',
+  sessionId: 's1',
+  role: 'SUPER_ADMIN',
+  requiresPasswordChange: false,
+});
 
     renderPage();
     await userEvent.type(screen.getByLabelText(/admin username/i), 'superadmin');

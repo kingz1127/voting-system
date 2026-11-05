@@ -1,18 +1,23 @@
-function required(name: string, value: string | undefined): string {
-  if (!value || value.trim() === '') {
-    throw new Error(
-      `Missing required environment variable ${name}. ` +
-        `Copy .env.example to .env and fill it in.`,
-    );
-  }
-  return value;
-}
+/**
+ * Base URLs for the web app.
+ *
+ * In dev, `VITE_API_BASE_URL` is empty so axios uses relative paths —
+ * Vite's proxy (in vite.config.ts) forwards them to the gateway. This
+ * means no CORS in development, without any backend change.
+ *
+ * In production, `VITE_API_BASE_URL` must be set to the real gateway
+ * origin (e.g. https://api.example.com), and that origin must send
+ * proper CORS headers. This is a deployment concern.
+ */
+const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
+const rawWsBaseUrl = import.meta.env.VITE_WS_BASE_URL ?? 'ws://localhost:8089';
 
 export const config = {
-  apiBaseUrl: required('VITE_API_BASE_URL', import.meta.env.VITE_API_BASE_URL),
-  wsBaseUrl: required('VITE_WS_BASE_URL', import.meta.env.VITE_WS_BASE_URL),
+  apiBaseUrl: rawApiBaseUrl,
+  wsBaseUrl: rawWsBaseUrl,
   appName: 'Nigerian Political Voting System — Demo',
   disclaimer:
     'This is a personal/portfolio project. It is not affiliated with INEC and is not an official election platform.',
   supportEmail: 'support@example.com',
+  mobileRecoveryDeepLink: 'nvoting://recovery?recoveryId={recoveryId}',
 } as const;

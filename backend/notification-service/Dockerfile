@@ -2,7 +2,6 @@
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /workspace
 
-# Root reactor POM
 COPY pom.xml ./
 COPY votingapp-common/ votingapp-common/
 COPY api-gateway/pom.xml            api-gateway/pom.xml
@@ -17,16 +16,14 @@ COPY live-results-service/pom.xml   live-results-service/pom.xml
 COPY notification-service/pom.xml   notification-service/pom.xml
 COPY audit-service/pom.xml          audit-service/pom.xml
 
-RUN mvn -B -q -pl notification-service -am dependency:go-offline
-
-# Only the sources for THIS service
 COPY notification-service/src/ notification-service/src/
-RUN mvn -B -q -pl notification-service -am -DskipTests package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -Dmaven.wagon.http.retryHandler.count=5 -B -q -pl notification-service -am -DskipTests package
+
 # ---- runtime stage ----
 FROM eclipse-temurin:17-jre-jammy
 RUN groupadd -r app && useradd -r -g app app
 WORKDIR /app
 COPY --from=build /workspace/notification-service/target/*.jar app.jar
 USER app
-EXPOSE 8083
+EXPOSE 8090
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

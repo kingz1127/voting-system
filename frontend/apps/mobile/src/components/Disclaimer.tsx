@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text } from 'react-native';
-import { colors, radius, spacing, typography } from '../../../../src/theme';
+import { colors, radius, spacing, typography } from '../../src/theme';
 import { config } from '../constants/config';
 
 export function Disclaimer({ compact = false }: { compact?: boolean }) {

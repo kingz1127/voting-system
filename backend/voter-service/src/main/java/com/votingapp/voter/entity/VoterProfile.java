@@ -17,34 +17,21 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * A registered voter profile. Created via POST /voters/me (Batch 5.4) after
- * an admin's review confirms the applicant against identity-service.
- *
- * Jurisdiction (state, LGA, ward) is captured at registration and locked in
- * at verification. It is the authoritative eligibility baseline for ballot
- * generation in Batch 6.
- *
- * user_id refers to a user_account.id in auth-service, with no database FK.
- * app_identity_number refers to an App Identity Number issued by identity-service.
- * Both are cross-service references expressed as UUIDs / opaque strings.
- */
 @Entity
 @Table(
         name = "voter_profile",
         uniqueConstraints = {
-                @UniqueConstraint(name = "uk_voter_profile_user_id",
-                        columnNames = "user_id"),
-                @UniqueConstraint(name = "uk_voter_profile_ain",
-                        columnNames = "app_identity_number")
+                @UniqueConstraint(name = "uk_voter_profile_user_id", columnNames = "user_id"),
+                @UniqueConstraint(name = "uk_voter_profile_ain", columnNames = "app_identity_number"),
+                @UniqueConstraint(name = "uk_voter_profile_voter_id", columnNames = "voter_id")
         },
         indexes = {
-                @Index(name = "idx_voter_profile_status",
-                        columnList = "verification_status"),
-                @Index(name = "idx_voter_profile_state",
-                        columnList = "registered_state"),
-                @Index(name = "idx_voter_profile_state_lga",
-                        columnList = "registered_state, registered_lga")
+                @Index(name = "idx_voter_profile_status", columnList = "verification_status"),
+                @Index(name = "idx_voter_profile_voter_id", columnList = "voter_id"),
+                @Index(name = "idx_voter_profile_state", columnList = "registered_state"),
+                @Index(name = "idx_voter_profile_state_lga", columnList = "registered_state, registered_lga"),
+                @Index(name = "idx_voter_profile_duplicate", columnList = "is_duplicate_suspect"),
+                @Index(name = "idx_voter_profile_name_state", columnList = "registered_state, full_name")
         }
 )
 public class VoterProfile {
@@ -54,13 +41,14 @@ public class VoterProfile {
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
-    /** Cross-service reference to auth-service's user_account.id. */
     @Column(name = "user_id", nullable = false, updatable = false)
     private UUID userId;
 
-    /** Cross-service reference to identity-service's app_identity_number. */
     @Column(name = "app_identity_number", nullable = false, updatable = false, length = 32)
     private String appIdentityNumber;
+
+    @Column(name = "voter_id", length = 32)
+    private String voterId;
 
     @Column(name = "full_name", nullable = false, length = 200)
     private String fullName;
@@ -94,6 +82,22 @@ public class VoterProfile {
     @Column(name = "rejection_reason", length = 500)
     private String rejectionReason;
 
+    // ── Anti-Fraud Quality Control Fields ──
+    @Column(name = "is_duplicate_suspect", nullable = false)
+    private boolean isDuplicateSuspect = false;
+
+    @Column(name = "duplicate_risk_score")
+    private Double duplicateRiskScore = 0.0;
+
+    @Column(name = "suspected_original_id")
+    private UUID suspectedOriginalId;
+
+    @Column(name = "suspected_original_voter_id", length = 64)
+    private String suspectedOriginalVoterId;
+
+    @Column(name = "duplicate_reason", length = 500)
+    private String duplicateReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -113,24 +117,12 @@ public class VoterProfile {
                         String registeredLga,
                         String registeredWard,
                         Instant now) {
-        if (userId == null) {
-            throw new IllegalArgumentException("userId is required");
-        }
-        if (appIdentityNumber == null || appIdentityNumber.isBlank()) {
-            throw new IllegalArgumentException("appIdentityNumber is required");
-        }
-        if (fullName == null || fullName.isBlank()) {
-            throw new IllegalArgumentException("fullName is required");
-        }
-        if (registeredState == null) {
-            throw new IllegalArgumentException("registeredState is required");
-        }
-        if (registeredLga == null || registeredLga.isBlank()) {
-            throw new IllegalArgumentException("registeredLga is required");
-        }
-        if (registeredWard == null || registeredWard.isBlank()) {
-            throw new IllegalArgumentException("registeredWard is required");
-        }
+        if (userId == null) throw new IllegalArgumentException("userId is required");
+        if (appIdentityNumber == null || appIdentityNumber.isBlank()) throw new IllegalArgumentException("appIdentityNumber is required");
+        if (fullName == null || fullName.isBlank()) throw new IllegalArgumentException("fullName is required");
+        if (registeredState == null) throw new IllegalArgumentException("registeredState is required");
+        if (registeredLga == null || registeredLga.isBlank()) throw new IllegalArgumentException("registeredLga is required");
+        if (registeredWard == null || registeredWard.isBlank()) throw new IllegalArgumentException("registeredWard is required");
         this.userId = userId;
         this.appIdentityNumber = appIdentityNumber.trim();
         this.fullName = fullName.trim();
@@ -138,15 +130,17 @@ public class VoterProfile {
         this.registeredLga = registeredLga.trim();
         this.registeredWard = registeredWard.trim();
         this.verificationStatus = VerificationStatus.PENDING_VERIFICATION;
+        this.isDuplicateSuspect = false;
+        this.duplicateRiskScore = 0.0;
         this.createdAt = now;
         this.updatedAt = now;
     }
 
     // Getters
-
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }
     public String getAppIdentityNumber() { return appIdentityNumber; }
+    public String getVoterId() { return voterId; }
     public String getFullName() { return fullName; }
     public NigerianState getRegisteredState() { return registeredState; }
     public String getRegisteredLga() { return registeredLga; }
@@ -155,42 +149,52 @@ public class VoterProfile {
     public UUID getVerifiedByAdminId() { return verifiedByAdminId; }
     public Instant getVerifiedAt() { return verifiedAt; }
     public String getRejectionReason() { return rejectionReason; }
+    public boolean isDuplicateSuspect() { return isDuplicateSuspect; }
+    public Double getDuplicateRiskScore() { return duplicateRiskScore; }
+    public UUID getSuspectedOriginalId() { return suspectedOriginalId; }
+    public String getSuspectedOriginalVoterId() { return suspectedOriginalVoterId; }
+    public String getDuplicateReason() { return duplicateReason; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version; }
     public String getSenatorialDistrict() { return senatorialDistrict; }
     public String getFederalConstituency() { return federalConstituency; }
 
-    // State transitions
+    // Mutator for Anti-Fraud Flagging
+    public void flagAsDuplicateSuspect(double riskScore,
+                                       UUID suspectedOriginalId,
+                                       String suspectedOriginalVoterId,
+                                       String reason,
+                                       Instant now) {
+        this.isDuplicateSuspect = true;
+        this.duplicateRiskScore = riskScore;
+        this.suspectedOriginalId = suspectedOriginalId;
+        this.suspectedOriginalVoterId = suspectedOriginalVoterId;
+        this.duplicateReason = reason;
+        this.updatedAt = now;
+    }
 
-    public void approve(UUID verifierId, Instant now) {
+    // State transitions
+    public void approve(UUID verifierId, String voterId, Instant now) {
         if (this.verificationStatus != VerificationStatus.PENDING_VERIFICATION) {
-            throw new IllegalStateException(
-                    "Cannot approve a voter in status " + this.verificationStatus);
+            throw new IllegalStateException("Cannot approve a voter in status " + this.verificationStatus);
         }
-        if (verifierId == null) {
-            throw new IllegalArgumentException("verifierId is required");
-        }
+        if (verifierId == null) throw new IllegalArgumentException("verifierId is required");
+        if (voterId == null || voterId.isBlank()) throw new IllegalArgumentException("voterId is required");
         this.verificationStatus = VerificationStatus.APPROVED;
         this.verifiedByAdminId = verifierId;
+        this.voterId = voterId.trim();
         this.verifiedAt = now;
         this.updatedAt = now;
     }
 
     public void reject(UUID verifierId, String reason, Instant now) {
         if (this.verificationStatus != VerificationStatus.PENDING_VERIFICATION) {
-            throw new IllegalStateException(
-                    "Cannot reject a voter in status " + this.verificationStatus);
+            throw new IllegalStateException("Cannot reject a voter in status " + this.verificationStatus);
         }
-        if (verifierId == null) {
-            throw new IllegalArgumentException("verifierId is required");
-        }
-        if (reason == null || reason.isBlank()) {
-            throw new IllegalArgumentException("A reason is required for rejection");
-        }
-        if (reason.length() > 500) {
-            throw new IllegalArgumentException("Reason must be at most 500 characters");
-        }
+        if (verifierId == null) throw new IllegalArgumentException("verifierId is required");
+        if (reason == null || reason.isBlank()) throw new IllegalArgumentException("A reason is required for rejection");
+        if (reason.length() > 500) throw new IllegalArgumentException("Reason must be at most 500 characters");
         this.verificationStatus = VerificationStatus.REJECTED;
         this.verifiedByAdminId = verifierId;
         this.verifiedAt = now;
@@ -198,15 +202,7 @@ public class VoterProfile {
         this.updatedAt = now;
     }
 
-    /**
-     * Sets the derived senatorial district and federal constituency. Both
-     * are nullable — if the LGA has no mapping, they remain null and the
-     * voter is eligible for President/Governor/Chairman/Councillor races
-     * only. Senate and House of Reps races are omitted from their ballot.
-     */
-    public void setDerivedDistricts(String senatorialDistrict,
-                                    String federalConstituency,
-                                    Instant now) {
+    public void setDerivedDistricts(String senatorialDistrict, String federalConstituency, Instant now) {
         this.senatorialDistrict = senatorialDistrict;
         this.federalConstituency = federalConstituency;
         this.updatedAt = now;

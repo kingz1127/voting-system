@@ -7,7 +7,7 @@ import { normalizeApiError } from '../api/client';
 import { Button } from '../components/Button';
 import { TextInput } from '../components/TextInput';
 import { Disclaimer } from '../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../src/theme';
+import { colors, radius, spacing, typography } from '../theme';
 import { config } from '../constants/config';
 
 /**

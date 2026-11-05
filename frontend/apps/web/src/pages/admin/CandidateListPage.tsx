@@ -10,15 +10,17 @@ import { useAuthStore } from '../../store/authStore';
 import { Button } from '../../components/Button';
 import { TextInput } from '../../components/TextInput';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
+import { colors, radius, spacing, typography } from '../../theme';
 import { config } from '../../constants/config';
+import { candidatesAdminApi } from '../../api/candidatesAdminApi';
+
+type StatusFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
 /**
- * Candidate list for the active election. Admin sees candidates and can
- * approve/reject only if they are SUPER_ADMIN. A plain ADMIN sees the
- * list (matching their scoped visibility from the backend), but the
- * approve/reject buttons are disabled with a clear "Super Admin only"
- * tooltip — the backend enforces this either way; the UI just reflects it.
+ * Admin / Super Admin candidate list.
+ * - Lists by office for the active cycle
+ * - Status filter: ALL | PENDING | APPROVED | REJECTED
+ * - Approve / reject only for SUPER_ADMIN on PENDING rows
  */
 export function CandidateListPage() {
   const reduce = useReducedMotion();
@@ -27,15 +29,20 @@ export function CandidateListPage() {
   const [rejecting, setRejecting] = useState<Candidate | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [selectedOfficeId, setSelectedOfficeId] = useState('');
 
   const cyclesQuery = useQuery({
-    queryKey: ['elections', 'active'],
+    queryKey: ['elections', 'cycles'],
     queryFn: () => electionApi.listCycles(),
     staleTime: 60_000,
   });
 
   const activeCycle = useMemo(
-    () => cyclesQuery.data?.find((c) => c.status === 'ACTIVE') ?? null,
+    () =>
+      cyclesQuery.data?.find((c) => c.status === 'ACTIVE') ??
+      cyclesQuery.data?.find((c) => c.status !== 'CLOSED') ??
+      null,
     [cyclesQuery.data],
   );
 
@@ -46,12 +53,14 @@ export function CandidateListPage() {
     staleTime: 60_000,
   });
 
-  const [selectedOfficeId, setSelectedOfficeId] = useState<string>('');
   const effectiveOfficeId = selectedOfficeId || officesQuery.data?.[0]?.id || '';
 
   const candidatesQuery = useQuery({
-    queryKey: ['candidates', effectiveOfficeId, 'admin-view'],
-    queryFn: () => candidateApi.listForOffice(effectiveOfficeId, true),
+    queryKey: ['candidates', effectiveOfficeId, statusFilter, 'admin-view'],
+    queryFn: () =>
+      statusFilter === 'ALL'
+        ? candidateApi.listForOffice(effectiveOfficeId, true)
+        : candidatesAdminApi.listByStatus(effectiveOfficeId, statusFilter),
     enabled: !!effectiveOfficeId,
     staleTime: 10_000,
   });
@@ -59,11 +68,16 @@ export function CandidateListPage() {
   const approveMutation = useMutation({
     mutationFn: (id: string) => candidateApi.approve(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['candidates', effectiveOfficeId, 'admin-view'] });
+      void qc.invalidateQueries({ queryKey: ['candidates'] });
       setActionError(null);
     },
     onError: (err) => {
       const norm = normalizeApiError(err);
+      if (norm.status === 409 && (norm.message || '').toLowerCase().includes('approved')) {
+        void qc.invalidateQueries({ queryKey: ['candidates'] });
+        setActionError('Already approved — list refreshed.');
+        return;
+      }
       setActionError(norm.message);
     },
   });
@@ -72,15 +86,12 @@ export function CandidateListPage() {
     mutationFn: (args: { id: string; reason: string }) =>
       candidateApi.reject(args.id, { reason: args.reason }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['candidates', effectiveOfficeId, 'admin-view'] });
+      void qc.invalidateQueries({ queryKey: ['candidates'] });
       setRejecting(null);
       setRejectionReason('');
       setActionError(null);
     },
-    onError: (err) => {
-      const norm = normalizeApiError(err);
-      setActionError(norm.message);
-    },
+    onError: (err) => setActionError(normalizeApiError(err).message),
   });
 
   if (!user || (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN')) {
@@ -114,13 +125,13 @@ export function CandidateListPage() {
             letterSpacing: 0.5,
           }}
         >
-          Admin · Candidates
+          {isSuperAdmin ? 'Super Admin' : 'Admin'} · Candidates
         </p>
         <h1 style={h1Style}>Candidates</h1>
         <p style={{ color: colors.textMuted, fontSize: typography.size.sm, marginTop: spacing[1] }}>
           {isSuperAdmin
-            ? 'Approve or reject pending candidates.'
-            : 'Only a Super Admin can approve or reject candidates.'}
+            ? 'View all statuses. Approve or reject pending candidates.'
+            : 'View candidates for offices. Only Super Admin can approve or reject.'}
         </p>
       </header>
 
@@ -138,27 +149,49 @@ export function CandidateListPage() {
             fontSize: typography.size.sm,
           }}
         >
-          No active election. Candidates can only be managed during an ACTIVE cycle.
+          No open election cycle. Create or activate a cycle first.
         </div>
       )}
 
       {activeCycle && officesQuery.data && officesQuery.data.length > 0 && (
         <div style={{ marginTop: spacing[4], display: 'flex', gap: spacing[3], flexWrap: 'wrap' }}>
           <div>
-            <label htmlFor="office-select" style={{ display: 'block', fontSize: typography.size.sm, color: colors.text, marginBottom: 4 }}>
+            <label
+              htmlFor="office-select"
+              style={{ display: 'block', fontSize: typography.size.sm, color: colors.text, marginBottom: 4 }}
+            >
               Office
             </label>
             <select
               id="office-select"
               value={effectiveOfficeId}
               onChange={(e) => setSelectedOfficeId(e.target.value)}
-              style={{ minHeight: 44, padding: `${spacing[2]}px ${spacing[3]}px`, borderRadius: radius.md, border: `1px solid ${colors.border}`, fontSize: typography.size.sm, background: colors.surfaceRaised }}
+              style={selectStyle}
             >
               {officesQuery.data.map((o) => (
                 <option key={o.id} value={o.id}>
                   {officeTitle(o)} — {o.jurisdictionValue}
                 </option>
               ))}
+            </select>
+          </div>
+          <div>
+            <label
+              htmlFor="status-select"
+              style={{ display: 'block', fontSize: typography.size.sm, color: colors.text, marginBottom: 4 }}
+            >
+              Status
+            </label>
+            <select
+              id="status-select"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              style={selectStyle}
+            >
+              <option value="ALL">All</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
             </select>
           </div>
         </div>
@@ -170,13 +203,22 @@ export function CandidateListPage() {
         <div role="alert" style={{ marginTop: spacing[4], color: colors.danger }}>
           {normalizeApiError(candidatesQuery.error).message}
         </div>
-      ) : candidatesQuery.data.length === 0 ? (
-        <div style={{ marginTop: spacing[4], padding: spacing[4], border: `1px solid ${colors.border}`, borderRadius: radius.md, color: colors.textMuted }}>
-          No candidates registered for this office yet.
+      ) : (candidatesQuery.data?.length ?? 0) === 0 ? (
+        <div
+          style={{
+            marginTop: spacing[4],
+            padding: spacing[4],
+            border: `1px solid ${colors.border}`,
+            borderRadius: radius.md,
+            color: colors.textMuted,
+          }}
+        >
+          No candidates for this office
+          {statusFilter !== 'ALL' ? ` with status ${statusFilter}` : ''}.
         </div>
       ) : (
         <div style={{ marginTop: spacing[4], display: 'flex', flexDirection: 'column', gap: spacing[2] }}>
-          {candidatesQuery.data.map((c) => (
+          {candidatesQuery.data!.map((c) => (
             <div
               key={c.id}
               style={{
@@ -192,7 +234,13 @@ export function CandidateListPage() {
             >
               <div>
                 <p style={{ margin: 0, fontWeight: 600 }}>{c.name}</p>
-                <p style={{ margin: `${spacing[1]}px 0 0`, fontSize: typography.size.xs, color: colors.textMuted }}>
+                <p
+                  style={{
+                    margin: `${spacing[1]}px 0 0`,
+                    fontSize: typography.size.xs,
+                    color: colors.textMuted,
+                  }}
+                >
                   Jurisdiction: {c.jurisdictionValue} · <StatusBadge status={c.status} />
                 </p>
               </div>
@@ -286,13 +334,24 @@ export function CandidateListPage() {
       )}
 
       {actionError && (
-        <div role="alert" style={{ marginTop: spacing[3], padding: spacing[3], background: colors.dangerSubtle, border: `1px solid ${colors.danger}`, color: colors.danger, borderRadius: radius.md, fontSize: typography.size.sm }}>
+        <div
+          role="alert"
+          style={{
+            marginTop: spacing[3],
+            padding: spacing[3],
+            background: colors.dangerSubtle,
+            border: `1px solid ${colors.danger}`,
+            color: colors.danger,
+            borderRadius: radius.md,
+            fontSize: typography.size.sm,
+          }}
+        >
           {actionError}
         </div>
       )}
 
       <footer style={{ marginTop: spacing[6], display: 'flex', gap: spacing[3] }}>
-        <Link to="/admin" style={{ color: colors.primary }}>
+        <Link to={isSuperAdmin ? '/super-admin' : '/admin'} style={{ color: colors.primary }}>
           ← Back to dashboard
         </Link>
         <span style={{ color: colors.textMuted, fontSize: typography.size.xs }}>
@@ -309,7 +368,7 @@ function StatusBadge({ status }: { status: 'PENDING' | 'APPROVED' | 'REJECTED' }
     APPROVED: { bg: colors.successSubtle, fg: colors.success, label: 'APPROVED' },
     REJECTED: { bg: colors.dangerSubtle, fg: colors.danger, label: 'REJECTED' },
   } as const;
-  const s = map[status];
+  const s = map[status] ?? map.PENDING;
   return (
     <span
       style={{
@@ -329,13 +388,20 @@ function StatusBadge({ status }: { status: 'PENDING' | 'APPROVED' | 'REJECTED' }
 
 function officeTitle(o: { type: string }): string {
   switch (o.type) {
-    case 'PRESIDENT': return 'President';
-    case 'GOVERNOR': return 'Governor';
-    case 'SENATOR': return 'Senator';
-    case 'HOUSE_OF_REPS': return 'House of Representatives';
-    case 'CHAIRMAN': return 'Chairman';
-    case 'COUNCILLOR': return 'Councillor';
-    default: return o.type;
+    case 'PRESIDENT':
+      return 'President';
+    case 'GOVERNOR':
+      return 'Governor';
+    case 'SENATOR':
+      return 'Senator';
+    case 'HOUSE_OF_REPS':
+      return 'House of Representatives';
+    case 'CHAIRMAN':
+      return 'Chairman';
+    case 'COUNCILLOR':
+      return 'Councillor';
+    default:
+      return o.type;
   }
 }
 
@@ -348,3 +414,13 @@ const shellStyle: React.CSSProperties = {
 };
 
 const h1Style: React.CSSProperties = { margin: 0, fontSize: typography.size['2xl'] };
+
+const selectStyle: React.CSSProperties = {
+  minHeight: 44,
+  padding: `${spacing[2]}px ${spacing[3]}px`,
+  borderRadius: radius.md,
+  border: `1px solid ${colors.border}`,
+  fontSize: typography.size.sm,
+  background: colors.surfaceRaised,
+  color: colors.text,
+};

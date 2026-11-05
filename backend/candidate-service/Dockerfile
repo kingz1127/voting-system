@@ -16,10 +16,10 @@ COPY live-results-service/pom.xml   live-results-service/pom.xml
 COPY notification-service/pom.xml   notification-service/pom.xml
 COPY audit-service/pom.xml          audit-service/pom.xml
 
-RUN mvn -B -q -pl candidate-service -am dependency:go-offline
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -Dmaven.wagon.http.retryHandler.count=5 -B -q -pl candidate-service -am dependency:go-offline
 
 COPY candidate-service/src/ candidate-service/src/
-RUN mvn -B -q -pl candidate-service -am -DskipTests package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -Dmaven.wagon.http.retryHandler.count=5 -B -q -pl candidate-service -am -DskipTests package
 
 # ---- runtime stage ----
 FROM eclipse-temurin:17-jre-jammy

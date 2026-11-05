@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Disclaimer } from '../../components/Disclaimer';
 import { config } from '../../constants/config';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
+import { colors, radius, spacing, typography } from '../../theme';
 
 /**
  * Vote receipt.

@@ -85,7 +85,11 @@ public class SecurityConfig {
                         // Admin endpoints — framework-level check.
                         // Method-level @PreAuthorize further restricts.
                         .requestMatchers("/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+// Allow internal and service-to-service scope verification
+                                .requestMatchers(HttpMethod.GET, "/admin/assignments/*/has-scope").permitAll()
 
+                                // Admin endpoints — framework-level check.
+                                .requestMatchers("/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         // Everything else requires authentication.
                         .anyRequest().authenticated()
                 )

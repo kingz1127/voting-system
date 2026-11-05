@@ -8,7 +8,6 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
-import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
@@ -16,6 +15,7 @@ import java.util.UUID;
 public class AuthServiceClientImpl implements AuthServiceClient {
 
     private static final Logger log = LoggerFactory.getLogger(AuthServiceClientImpl.class);
+    private static final String SERVICE_TOKEN_HEADER = "X-Service-Token";
 
     private final WebClient webClient;
     private final AuthServiceProperties properties;
@@ -32,14 +32,22 @@ public class AuthServiceClientImpl implements AuthServiceClient {
         if (adminId == null || officeId == null) {
             return false;
         }
+        if (!properties.hasServiceToken()) {
+            log.warn(
+                    "app.services.auth.service-token is not set; has-scope check fails closed for admin={} office={}",
+                    adminId, officeId);
+            return false;
+        }
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> body = webClient.get()
                     .uri(uriBuilder -> uriBuilder
-                            .path("/admin/assignments/{adminId}/has-scope")
+                            .path("/internal/has-scope")
+                            .queryParam("adminId", adminId.toString())
                             .queryParam("scopeType", "OFFICE")
                             .queryParam("scopeValue", officeId.toString())
-                            .build(adminId))
+                            .build())
+                    .header(SERVICE_TOKEN_HEADER, properties.serviceToken())
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, response ->
                             response.bodyToMono(String.class)
@@ -54,12 +62,12 @@ public class AuthServiceClientImpl implements AuthServiceClient {
                         adminId, officeId);
                 return false;
             }
-            Object scopeValue = body.get("hasScope");
-            return Boolean.TRUE.equals(scopeValue);
+            Object hasScope = body.get("hasScope");
+            return Boolean.TRUE.equals(hasScope);
         } catch (RuntimeException e) {
             log.warn("auth-service has-scope check failed for admin={} office={}: {}",
                     adminId, officeId, e.getMessage());
-            return false;  // fail-closed
+            return false;
         }
     }
 }

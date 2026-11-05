@@ -45,7 +45,8 @@ public final class PublicPaths {
     public static final List<String> PUBLIC_PREFIXES = List.of(
             "/live-results/",
             "/swagger-ui/",
-            "/webjars/"
+            "/webjars/",
+            "/uploads/candidate-photos/"
             // The per-service proxied docs (/identity-service/v3/api-docs,
             // /audit-service/v3/api-docs, etc.) are matched by suffix in
             // isPublic() below.

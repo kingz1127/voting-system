@@ -89,7 +89,7 @@ public class AdminAssignmentController {
     }
 
     @GetMapping(path = "/{adminId}/has-scope")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    // REMOVE THIS LINE: @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(
             summary = "Check if an admin has a specific scope assignment",
             description = """
@@ -97,8 +97,6 @@ public class AdminAssignmentController {
                     callers use GET /internal/has-scope instead.
                     """
     )
-    @ApiResponse(responseCode = "200", description = "Result of the scope check")
-    @ApiResponse(responseCode = "403", description = "Caller is not SUPER_ADMIN")
     public HasScopeResponse hasScope(
             @PathVariable UUID adminId,
             @RequestParam AdminScopeType scopeType,

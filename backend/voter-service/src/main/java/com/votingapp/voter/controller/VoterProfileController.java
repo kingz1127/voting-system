@@ -52,6 +52,7 @@ public class VoterProfileController {
         return new VoterProfileResponse(
                 p.getId(),
                 p.getAppIdentityNumber(),
+                p.getVoterId(),
                 p.getFullName(),
                 p.getRegisteredState(),
                 p.getRegisteredLga(),
@@ -59,6 +60,11 @@ public class VoterProfileController {
                 p.getSenatorialDistrict(),
                 p.getFederalConstituency(),
                 p.getVerificationStatus(),
+                p.isDuplicateSuspect(),
+                p.getDuplicateRiskScore(),
+                p.getSuspectedOriginalId(),
+                p.getSuspectedOriginalVoterId(),
+                p.getDuplicateReason(),
                 p.getVerifiedAt(),
                 p.getRejectionReason(),
                 p.getCreatedAt()

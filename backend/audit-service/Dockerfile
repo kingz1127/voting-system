@@ -21,7 +21,7 @@ COPY audit-service/pom.xml          audit-service/pom.xml
 # drops mid-transfer on flaky networks. `package` below downloads exactly
 # what this service needs.
 COPY audit-service/src/ audit-service/src/
-RUN mvn -B -q -pl audit-service -am -DskipTests package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -Dmaven.wagon.http.retryHandler.count=5 -B -q -pl audit-service -am -DskipTests package
 
 # ---- runtime stage ----
 FROM eclipse-temurin:17-jre-jammy

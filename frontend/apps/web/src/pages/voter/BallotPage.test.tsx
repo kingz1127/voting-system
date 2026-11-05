@@ -18,10 +18,9 @@ import { ballotApi } from '../../api/ballotApi';
 
 function setUser(role: AuthenticatedUser['role']) {
   useAuthStore.setState({
-    user: { id: 'u1', role, tokenExpiresAt: Math.floor(Date.now() / 1000) + 600 },
+    user: { id: 'u1', role, tokenExpiresAt: Math.floor(Date.now() / 1000) + 600, sessionId: 's1' },
     isAuthenticated: true,
-    pendingChallengeToken: null,
-    error: null,
+    requiresPasswordChange: false,
   });
 }
 

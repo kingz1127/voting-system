@@ -1,7 +1,16 @@
 import type { AdminAssignment } from '@nv/shared';
 import { api } from './client';
 
+export interface CreateAssignmentPayload {
+  adminId?: string;
+  adminLoginId?: string;
+  scopeType: 'OFFICE' | 'JURISDICTION';
+  scopeValue: string;
+  notes?: string;
+}
+
 export const adminApi = {
+  /** GET /admin/assignments/{adminId} */
   async assignmentsFor(adminId: string): Promise<AdminAssignment[]> {
     const { data } = await api.get<AdminAssignment[]>(
       `/admin/assignments/${adminId}`,
@@ -9,11 +18,8 @@ export const adminApi = {
     return data;
   },
 
-  async createAssignment(payload: {
-    adminId: string;
-    scopeType: 'OFFICE' | 'JURISDICTION';
-    scopeValue: string;
-  }): Promise<AdminAssignment> {
+  /** POST /admin/assignments */
+  async createAssignment(payload: CreateAssignmentPayload): Promise<AdminAssignment> {
     const { data } = await api.post<AdminAssignment>(
       '/admin/assignments',
       payload,
@@ -21,7 +27,17 @@ export const adminApi = {
     return data;
   },
 
-  async deleteAssignment(id: string): Promise<void> {
-    await api.delete(`/admin/assignments/${id}`);
+  /** DELETE /admin/assignments/{assignmentId} -> 204 No Content */
+  async deleteAssignment(assignmentId: string): Promise<void> {
+    await api.delete(`/admin/assignments/${assignmentId}`);
+  },
+
+  /** GET /admin/assignments/{adminId}/has-scope */
+  async checkScope(adminId: string, scopeType: 'OFFICE' | 'JURISDICTION', scopeValue: string): Promise<boolean> {
+    const { data } = await api.get<{ hasScope: boolean }>(
+      `/admin/assignments/${adminId}/has-scope`,
+      { params: { scopeType, scopeValue } }
+    );
+    return data.hasScope;
   },
 };

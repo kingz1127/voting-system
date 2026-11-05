@@ -64,6 +64,9 @@ public class SecurityConfig {
                         // Reads: any authenticated user
                         .requestMatchers(HttpMethod.GET, "/candidates/**").authenticated()
 
+                        .requestMatchers(HttpMethod.POST, "/uploads/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.GET,  "/uploads/**").permitAll()   // dev only; prod → CDN
+
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

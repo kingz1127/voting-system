@@ -1,11 +1,15 @@
 package com.votingapp.voter.controller;
 
+import com.votingapp.common.enums.NigerianState;
 import com.votingapp.voter.dto.VerificationDecisionRequest;
 import com.votingapp.voter.dto.VoterProfileResponse;
 import com.votingapp.voter.entity.VoterProfile;
+import com.votingapp.voter.enums.VerificationStatus;
+import com.votingapp.voter.repository.VoterProfileRepository;
 import com.votingapp.voter.security.AuthenticationPrincipal;
 import com.votingapp.voter.security.RequestContext;
 import com.votingapp.voter.service.VerificationReviewService;
+import com.votingapp.voter.service.VoterProfileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,22 +31,25 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping(path = "/voters", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Voter Verification", description = "Admin review of pending voter applications")
+@Tag(name = "Voter Verification & Registry", description = "Admin review of applications and voter registry queries")
 public class VoterVerificationController {
 
     private static final int MAX_PAGE_SIZE = 100;
 
     private final VerificationReviewService service;
+    private final VoterProfileService profileService;
+    private final VoterProfileRepository repository;
 
-    public VoterVerificationController(VerificationReviewService service) {
+    public VoterVerificationController(VerificationReviewService service,
+                                       VoterProfileService profileService,
+                                       VoterProfileRepository repository) {
         this.service = service;
+        this.profileService = profileService;
+        this.repository = repository;
     }
 
     @GetMapping("/pending-review")
-    @Operation(
-            summary = "Paginated queue of pending applications",
-            description = "Ordered by created_at ascending (FIFO)."
-    )
+    @Operation(summary = "Paginated queue of pending applications (FIFO)")
     @ApiResponse(responseCode = "200", description = "List of pending profiles")
     public List<VoterProfileResponse> pendingReview(
             @RequestParam(defaultValue = "0") int page,
@@ -54,18 +61,41 @@ public class VoterVerificationController {
         return result.getContent().stream().map(this::toResponse).toList();
     }
 
+    @GetMapping("/{id}")
+    @Operation(summary = "Inspect individual voter profile details by ID")
+    @ApiResponse(responseCode = "200", description = "Profile details")
+    public VoterProfileResponse getById(@PathVariable UUID id) {
+        VoterProfile profile = profileService.findById(id);
+        return toResponse(profile);
+    }
+
+    @GetMapping
+    @Operation(summary = "Query voter registry filtered by state, LGA, or status")
+    @ApiResponse(responseCode = "200", description = "Filtered voter list")
+    public List<VoterProfileResponse> listVoters(
+            @RequestParam(required = false) NigerianState state,
+            @RequestParam(required = false) String lga,
+            @RequestParam(required = false) VerificationStatus status) {
+
+        VerificationStatus targetStatus = status != null ? status : VerificationStatus.APPROVED;
+        List<VoterProfile> list;
+
+        if (state != null && lga != null && !lga.isBlank()) {
+            list = profileService.listApprovedByStateAndLga(state, lga.trim());
+        } else if (state != null) {
+            list = profileService.listApprovedByState(state);
+        } else {
+            list = repository.findAll();
+        }
+
+        return list.stream()
+                .filter(p -> p.getVerificationStatus() == targetStatus)
+                .map(this::toResponse)
+                .toList();
+    }
+
     @PostMapping(path = "/{id}/decision", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(
-            summary = "Approve or reject a pending voter application",
-            description = """
-                    Decision is terminal. A profile cannot be re-decided. Reason
-                    is required for REJECT and ignored for APPROVE.
-                    """
-    )
-    @ApiResponse(responseCode = "200", description = "Decision applied")
-    @ApiResponse(responseCode = "400", description = "Missing reason for REJECT")
-    @ApiResponse(responseCode = "404", description = "Profile not found")
-    @ApiResponse(responseCode = "409", description = "Profile already decided")
+    @Operation(summary = "Approve or reject a voter application")
     public VoterProfileResponse decide(@PathVariable UUID id,
                                        @Valid @RequestBody VerificationDecisionRequest request) {
         AuthenticationPrincipal caller = RequestContext.requirePrincipal();
@@ -81,6 +111,7 @@ public class VoterVerificationController {
         return new VoterProfileResponse(
                 p.getId(),
                 p.getAppIdentityNumber(),
+                p.getVoterId(),
                 p.getFullName(),
                 p.getRegisteredState(),
                 p.getRegisteredLga(),
@@ -88,6 +119,11 @@ public class VoterVerificationController {
                 p.getSenatorialDistrict(),
                 p.getFederalConstituency(),
                 p.getVerificationStatus(),
+                p.isDuplicateSuspect(),
+                p.getDuplicateRiskScore(),
+                p.getSuspectedOriginalId(),
+                p.getSuspectedOriginalVoterId(),
+                p.getDuplicateReason(),
                 p.getVerifiedAt(),
                 p.getRejectionReason(),
                 p.getCreatedAt()

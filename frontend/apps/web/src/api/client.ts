@@ -3,31 +3,37 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from 'axios';
-import type { ApiErrorResponse, AuthResponse } from '@nv/shared';
+import type { ApiErrorResponse, RefreshResponse } from '@nv/shared';
 import { config } from '../constants/config';
+import { getDeviceId } from '../services/deviceId';
 
 /**
  * Single axios instance. All requests go through this.
  *
  * Token storage: in-memory only per Master Frontend Prompt §3.6 — never
  * localStorage for tokens. On page refresh the user must log in again.
- * A production deployment would move to httpOnly refresh cookies; that
- * requires a backend change and is documented as a limitation.
  */
 
 interface Tokens {
   accessToken: string | null;
   refreshToken: string | null;
+  sessionId: string | null;
 }
-const tokens: Tokens = { accessToken: null, refreshToken: null };
+const tokens: Tokens = {
+  accessToken: null,
+  refreshToken: null,
+  sessionId: null,
+};
 
 export function setTokens(next: Partial<Tokens>) {
   if (next.accessToken !== undefined) tokens.accessToken = next.accessToken;
   if (next.refreshToken !== undefined) tokens.refreshToken = next.refreshToken;
+  if (next.sessionId !== undefined) tokens.sessionId = next.sessionId;
 }
 export function clearTokens() {
   tokens.accessToken = null;
   tokens.refreshToken = null;
+  tokens.sessionId = null;
 }
 export function getAccessToken(): string | null {
   return tokens.accessToken;
@@ -56,10 +62,16 @@ api.interceptors.request.use((cfg: InternalAxiosRequestConfig) => {
 let refreshPromise: Promise<string> | null = null;
 
 async function refreshAccessToken(): Promise<string> {
-  if (!tokens.refreshToken) throw new Error('No refresh token');
-  const { data } = await axios.post<AuthResponse>(
+  if (!tokens.refreshToken || !tokens.sessionId) {
+    throw new Error('No refresh token or session id');
+  }
+  const { data } = await axios.post<RefreshResponse>(
     `${config.apiBaseUrl}/auth/refresh`,
-    { refreshToken: tokens.refreshToken },
+    {
+      sessionId: tokens.sessionId,
+      refreshToken: tokens.refreshToken,
+      deviceId: getDeviceId(),
+    },
     { timeout: 15_000 },
   );
   setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
@@ -98,17 +110,28 @@ api.interceptors.response.use(
   },
 );
 
+/**
+ * Public refresh helper. Used by ChangePasswordPage because
+ * POST /auth/change-password does not issue new tokens — the caller
+ * must call /auth/refresh afterwards to keep the session alive.
+ *
+ * Shares the concurrent-refresh guard with the 401 interceptor.
+ */
+export async function refreshSession(): Promise<void> {
+  refreshPromise ??= refreshAccessToken().finally(() => {
+    refreshPromise = null;
+  });
+  await refreshPromise;
+}
+
 // --- Error normalization -------------------------------------------------
 
 export interface NormalizedApiError {
   status: number;
-  /** User-facing message, derived from `detail` per RFC 9457 */
   message: string;
-  /** Backend `title` — useful for logging and for distinguishing 403 causes */
   title?: string;
   fieldErrors?: Record<string, string>;
   correlationId?: string;
-  /** Parsed Retry-After seconds for 429 */
   retryAfterSeconds?: number;
 }
 
@@ -137,7 +160,6 @@ function parseRetryAfter(header: unknown): number | undefined {
   if (typeof header !== 'string') return undefined;
   const asNumber = Number(header);
   if (Number.isFinite(asNumber) && asNumber >= 0) return asNumber;
-  // Retry-After can also be an HTTP-date; ignore that form for now.
   return undefined;
 }
 

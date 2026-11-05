@@ -83,6 +83,8 @@ app:
     issuer: votingapp-auth
     access-token-ttl: PT15M
     refresh-token-ttl: P7D
+  internal:
+    service-token: ${AUTH_INTERNAL_SERVICE_TOKEN:}
   otp:
     ttl: PT5M
     dev-log-otp: ${AUTH_DEV_LOG_OTP:false}

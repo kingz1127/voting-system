@@ -5,7 +5,7 @@ import {
   View,
   type TextInputProps as RNTextInputProps,
 } from 'react-native';
-import { colors, radius, spacing, typography } from '../../../../src/theme';
+import { colors, radius, spacing, typography } from '../../src/theme';
 
 interface Props extends RNTextInputProps {
   label: string;

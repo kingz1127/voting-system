@@ -1,61 +1,47 @@
-import type {
-  AuthResponse,
-  BiometricConfirmRequest,
-  LoginRequest,
-  RefreshRequest,
-} from '@nv/shared';
+import type { AuthResponse, LoginRequest, RefreshRequest, RefreshResponse } from '@nv/shared';
 import { api } from './client';
 
-/**
- * Contract: docs/api-reference.md (Batch 11.3).
- *
- * `/auth/login`, `/auth/login/biometric-confirm`, and `/auth/refresh`
- * all return the SAME AuthResponse shape.
- */
+export interface VerifyOtpRequest {
+  userId: string;
+  code: string;
+  purpose: 'REGISTRATION' | 'LOGIN' | 'RECOVERY' | string;
+}
+
+export interface ResendOtpRequest {
+  userId: string;
+  purpose: 'REGISTRATION' | 'LOGIN' | 'RECOVERY' | string;
+}
+
+export interface ResendOtpResponse {
+  message: string;
+}
+
 export const authApi = {
   async login(payload: LoginRequest): Promise<AuthResponse> {
-    const { data } = await api.post<AuthResponse>('/auth/login', payload);
+    const { data } = await api.post<AuthResponse>('/auth/login', {
+      ...payload,
+      forceLogout: payload.forceLogout ?? false,
+    });
     return data;
   },
 
-  /**
-   * ASSUMPTION: `challengeToken === accessToken` returned by login when
-   * `biometricRequired: true`. If the backend returns a separate field,
-   * update ONLY this file and store.ts. Verify with a real account.
-   */
-  async confirmBiometric(payload: BiometricConfirmRequest): Promise<AuthResponse> {
-    const { data } = await api.post<AuthResponse>(
-      '/auth/login/biometric-confirm',
-      payload,
-    );
+  async refresh(payload: RefreshRequest): Promise<RefreshResponse> {
+    const { data } = await api.post<RefreshResponse>('/auth/refresh', payload);
     return data;
   },
 
-  async refresh(payload: RefreshRequest): Promise<AuthResponse> {
-    const { data } = await api.post<AuthResponse>('/auth/refresh', payload);
-    return data;
+  async logout(payload: { sessionId: string; refreshToken: string }): Promise<void> {
+    await api.post('/auth/logout', payload);
   },
 
-  async logout(): Promise<void> {
-    await api.post('/auth/logout');
+  /** POST /auth/otp/verify -> 204 on success */
+  async verifyOtp(payload: VerifyOtpRequest): Promise<void> {
+    await api.post('/auth/otp/verify', payload);
   },
 
-
-    /**
-   * POST /auth/otp/verify — public.
-   * Used for: REGISTRATION, LOGIN, RECOVERY purposes.
-   * Backend returns `{ verified: true }` on success, or
-   * `{ verified: false, remainingAttempts: N }` on wrong code.
-   */
-  async verifyOtp(payload: {
-    identifier: string;
-    code: string;
-    purpose: 'REGISTRATION' | 'LOGIN' | 'RECOVERY';
-  }): Promise<{ verified: boolean; remainingAttempts?: number }> {
-    const { data } = await api.post<{
-      verified: boolean;
-      remainingAttempts?: number;
-    }>('/auth/otp/verify', payload);
+  /** POST /auth/otp/resend -> 202 on success */
+  async resendOtp(payload: ResendOtpRequest): Promise<ResendOtpResponse> {
+    const { data } = await api.post<ResendOtpResponse>('/auth/otp/resend', payload);
     return data;
   },
 };

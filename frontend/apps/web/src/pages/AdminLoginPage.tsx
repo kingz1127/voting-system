@@ -2,36 +2,22 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { authApi } from '../api/authApi';
+import { adminApi } from '../api/adminApi';
+import { decodeJwt } from '../api/jwt';
 import { normalizeApiError } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { getDeviceId } from '../services/deviceId';
 import { Button } from '../components/Button';
 import { TextInput } from '../components/TextInput';
 import { Disclaimer } from '../components/Disclaimer';
-import { colors, spacing, typography } from '../../../../src/theme';
 import { config } from '../constants/config';
 
-/**
- * Admin + Super Admin login. Same endpoint as /login, but ALWAYS sends
- * `username`, never `voterId`.
- *
- * Deliberately not linked from the landing page nav — reachable only by
- * direct URL. Obscurity is not a security control; it reduces casual
- * scraping and brute-force surface, nothing more.
- *
- * All real authorization is server-side: this page cannot grant any
- * privilege the backend doesn't grant. If a VOTER were to sign in here,
- * the JWT role would be VOTER and /dashboard would show the voter
- * experience. UX-wise the field is labelled "username" but the backend
- * does not restrict role by endpoint — see note in docs/frontend-guide.md.
- */
 export function AdminLoginPage() {
   const reduce = useReducedMotion();
   const navigate = useNavigate();
-  const applyAuthResponse = useAuthStore((s) => s.applyAuthResponse);
-  const storeError = useAuthStore((s) => s.error);
+  const applyLogin = useAuthStore((s) => s.applyLogin);
 
-  const [username, setUsername] = useState('');
+  const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -39,7 +25,7 @@ export function AdminLoginPage() {
 
   function validate(): boolean {
     const errs: Record<string, string> = {};
-    if (!username.trim()) errs.username = 'Enter your admin username.';
+    if (!loginId.trim()) errs.loginId = 'Enter your email or login ID.';
     if (!password) errs.password = 'Enter your password.';
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
@@ -54,31 +40,46 @@ export function AdminLoginPage() {
     setSubmitting(true);
     try {
       const res = await authApi.login({
-        username: username.trim(),
+        loginId: loginId.trim(),
         password,
         deviceId: getDeviceId(),
+        forceLogout: true,
       });
-      const outcome = applyAuthResponse(res);
 
-      if (outcome === 'BIOMETRIC_REQUIRED') {
-        setFormError(
-          'Your account requires the device-biometric step, which is not ' +
-            'available in this web build yet (Phase 2). Please use the mobile app.',
-        );
+      if (res.role === 'VOTER') {
+        setFormError('This account is a voter account. Please use the voter sign-in.');
         return;
       }
-      if (outcome === 'ERROR') {
-        setFormError(storeError ?? 'Could not start your session.');
+
+      // Check if assignments designate this account as Support
+      let isSupport = loginId.trim().toLowerCase().includes('support');
+      if (res.role === 'ADMIN' && !isSupport) {
+        try {
+          const claims = decodeJwt(res.accessToken);
+          const assignments = await adminApi.assignmentsFor(claims.id);
+          isSupport = assignments.some(
+            (a) => a.notes?.includes('SUPPORT') || a.scopeValue === 'NATIONAL'
+          );
+        } catch {
+          // If assignment lookup fails, proceed with default
+        }
+      }
+
+      const subRole = isSupport ? 'SUPPORT' : 'ADMIN';
+      applyLogin(res, loginId.trim(), subRole);
+
+      if (res.requiresPasswordChange) {
+        navigate('/auth/change-password', { replace: true });
         return;
       }
-      const target =
-  outcome === 'SESSION' &&
-  useAuthStore.getState().user?.role === 'SUPER_ADMIN'
-    ? '/super-admin'
-    : useAuthStore.getState().user?.role === 'ADMIN'
-    ? '/admin'
-    : '/voter/ballot';
-navigate(target, { replace: true });
+
+      if (res.role === 'SUPER_ADMIN') {
+        navigate('/super-admin', { replace: true });
+      } else if (isSupport) {
+        navigate('/support/dashboard', { replace: true });
+      } else {
+        navigate('/admin', { replace: true });
+      }
     } catch (err) {
       const norm = normalizeApiError(err);
       if (norm.fieldErrors) setFieldErrors(norm.fieldErrors);
@@ -86,76 +87,41 @@ navigate(target, { replace: true });
     } finally {
       setSubmitting(false);
     }
-  }
+  } // <── This closing brace was missing!
 
   return (
-    <motion.main id="main"
+    <motion.main
+      id="main"
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-      style={{
-        minHeight: '100vh',
-        display: 'grid',
-        placeItems: 'center',
-        padding: spacing[4],
-        background: colors.background,
-        fontFamily: typography.fontFamily.regular,
-      }}
+      className="min-h-screen grid place-items-center p-4 bg-background dark:bg-surface-dark transition-colors"
     >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 420,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: spacing[4],
-        }}
-      >
+      <div className="w-full max-w-md flex flex-col gap-4">
         <header>
-          <p
-            style={{
-              margin: 0,
-              color: colors.primary,
-              fontSize: typography.size.xs,
-              letterSpacing: 0.5,
-              textTransform: 'uppercase',
-              fontWeight: 600,
-            }}
-          >
-            Administrator
+          <p className="m-0 text-primary text-xs uppercase tracking-wider font-semibold">
+            Administrative & Support Portal
           </p>
-          <h1 style={{ margin: 0, fontSize: typography.size['2xl'], color: colors.text }}>
-            Admin sign in
-          </h1>
-          <p
-            style={{
-              margin: `${spacing[1]}px 0 0`,
-              color: colors.textMuted,
-              fontSize: typography.size.sm,
-            }}
-          >
-            For Admin and Super Admin accounts only.
+          <h1 className="m-0 text-3xl font-bold text-text dark:text-white">Admin sign in</h1>
+          <p className="mt-1 text-sm text-text-muted dark:text-gray-400">
+            For Super Admin, Support Staff, and Scoped Admins.
           </p>
         </header>
 
         <Disclaimer compact />
 
-        <form
-          onSubmit={onSubmit}
-          noValidate
-          style={{ display: 'flex', flexDirection: 'column', gap: spacing[3] }}
-        >
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
           <TextInput
-            label="Admin username"
-            name="username"
+            label="Email or login ID"
+            name="loginId"
             autoComplete="username"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            error={fieldErrors.username}
-            hint="Provided by a Super Admin when your account was created."
+            value={loginId}
+            onChange={(e) => setLoginId(e.target.value)}
+            error={fieldErrors.loginId}
+            hint="Enter your official staff email or username."
             disabled={submitting}
             required
           />
@@ -172,46 +138,27 @@ navigate(target, { replace: true });
           />
 
           {formError && (
-            <div
-              role="alert"
-              style={{
-                background: colors.dangerSubtle,
-                border: `1px solid ${colors.danger}`,
-                color: colors.danger,
-                padding: spacing[2],
-                borderRadius: 8,
-                fontSize: typography.size.sm,
-              }}
-            >
+            <div role="alert" className="rounded-md border border-danger bg-danger-subtle p-3 text-sm text-danger">
               {formError}
             </div>
           )}
 
           <Button type="submit" loading={submitting} fullWidth>
-            {submitting ? 'Signing in…' : 'Sign in as admin'}
+            {submitting ? 'Signing in…' : 'Sign in to workspace'}
           </Button>
         </form>
 
-        <hr style={{ border: 0, borderTop: `1px solid ${colors.border}`, margin: 0 }} />
+        <hr className="border-t border-border dark:border-surface-borderDark my-1" />
 
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: spacing[2],
-            fontSize: typography.size.sm,
-            color: colors.textMuted,
-            textAlign: 'center',
-          }}
-        >
-          <p style={{ margin: 0 }}>
-            <Link to="/login" style={{ color: colors.primary, fontWeight: 500 }}>
+        <div className="text-center text-sm text-text-muted dark:text-gray-400 flex flex-col gap-2">
+          <p className="m-0">
+            <Link to="/login" className="text-primary font-medium hover:underline">
               ← Back to voter sign in
             </Link>
           </p>
-          <p style={{ margin: 0, fontSize: typography.size.xs }}>
-            Lost your admin credentials? Contact{' '}
-            <a href={`mailto:${config.supportEmail}`} style={{ color: colors.primary }}>
+          <p className="m-0 text-xs">
+            Lost your credentials? Contact{' '}
+            <a href={`mailto:${config.supportEmail}`} className="text-primary hover:underline">
               {config.supportEmail}
             </a>
             .

@@ -13,10 +13,9 @@ import { adminApi } from '../../api/adminApi';
 
 function renderPage() {
   useAuthStore.setState({
-    user: { id: 'admin-uuid', role: 'ADMIN', tokenExpiresAt: Math.floor(Date.now() / 1000) + 600 },
+    user: { id: 'admin-uuid', role: 'ADMIN', tokenExpiresAt: Math.floor(Date.now() / 1000) + 600, sessionId: 's1' },
     isAuthenticated: true,
-    pendingChallengeToken: null,
-    error: null,
+    requiresPasswordChange: false,
   });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(

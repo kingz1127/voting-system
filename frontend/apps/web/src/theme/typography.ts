@@ -1,13 +1,12 @@
 /**
- * Scale based on a 1.25 modular ratio from 16px base.
- * All sizes respect the user's system font scale on mobile
- * (React Native `allowFontScaling` defaults to true — do not disable).
+ * Unified typography scale based on a 1.25 modular ratio.
+ * All sizes use Inter/system-ui to match Tailwind universally.
  */
 export const typography = {
   fontFamily: {
-    regular: 'System',
-    medium: 'System',
-    bold: 'System',
+    regular: "'Inter', system-ui, -apple-system, sans-serif",
+    medium: "'Inter', system-ui, -apple-system, sans-serif",
+    bold: "'Inter', system-ui, -apple-system, sans-serif",
   },
   size: {
     xs: 12,

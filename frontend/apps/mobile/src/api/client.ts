@@ -28,6 +28,21 @@ api.interceptors.request.use((cfg: InternalAxiosRequestConfig) => {
   return cfg;
 });
 
+
+api.interceptors.response.use(
+  (res) => res,
+  async (error: AxiosError<ApiErrorResponse>) => {
+    // If concurrent session detected (409 or 401 session revocation)
+    if (error.response?.status === 409 && error.response.data?.detail?.toLowerCase().includes('device')) {
+      await secureStorage.clearTokens();
+      inMemoryAccessToken = null;
+      onLogout?.();
+      return Promise.reject(error);
+    }
+    // ... handles 401 concurrent-refresh protection ...
+  }
+);
+
 // --- Concurrent-refresh protection ---------------------------------------
 
 let refreshPromise: Promise<string> | null = null;

@@ -1,65 +1,67 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, useRef, type FormEvent, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
-import type {
-  CandidateRegistrationRequest,
-  Office,
-} from '@nv/shared';
+import type { Office } from '@nv/shared';
 import { candidateApi } from '../../api/candidateApi';
 import { electionApi } from '../../api/electionApi';
 import { partyApi } from '../../api/partyApi';
-import { normalizeApiError } from '../../api/client';
+import { api, normalizeApiError } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { Button } from '../../components/Button';
 import { TextInput } from '../../components/TextInput';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
-import { config } from '../../constants/config';
 
-/**
- * Candidate registration form.
- *
- * The api-reference documents POST /candidates as taking a full payload
- * including photoRef (an S3 URI). The frontend has NO upload endpoint,
- * so the form does not attempt to fabricate an S3 URI. Instead:
- *
- *   - If the user has a photoRef from an external upload (unlikely but
- *     possible), they can paste it.
- *   - If left blank, the candidate is created with `photoRef: null`.
- *     The backend accepts this per the DTO (photoRef is optional in
- *     the api-reference's example payload).
- *
- * This is documented as a Phase 4.5 limitation, not a bug: the full
- * photo upload flow requires a backend endpoint the frontend cannot
- * invent.
- */
+
+// Upload helper. Adjust the endpoint/response shape to match your backend.
+// If you don't have an upload endpoint yet, keep UPLOADS_ENABLED = false and
+// the form will submit `photoRef: null` instead of a broken URL.
+const UPLOADS_ENABLED = true;
+
+const storageApi = {
+  async uploadCandidatePhoto(file: File): Promise<{ url: string }> {
+    const fd = new FormData();
+    fd.append('file', file);
+    const { data } = await api.post<{ url: string }>('/uploads/candidate-photo', fd, {
+      headers: { 'Content-Type': undefined },
+    });
+    return data;
+  },
+};
+
+
 export function CandidateRegistrationPage() {
   const reduce = useReducedMotion();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Load Parties
   const partiesQuery = useQuery({
     queryKey: ['parties'],
     queryFn: () => partyApi.list(),
     staleTime: 5 * 60_000,
   });
 
+  // Load Cycles
   const cyclesQuery = useQuery({
-    queryKey: ['elections', 'active'],
+    queryKey: ['elections', 'all-cycles'],
     queryFn: () => electionApi.listCycles(),
     staleTime: 60_000,
   });
 
-  const activeCycle = useMemo(
-    () => cyclesQuery.data?.find((c) => c.status === 'ACTIVE') ?? null,
-    [cyclesQuery.data],
-  );
+  const availableCycles = cyclesQuery.data?.filter((c) => c.status !== 'CLOSED') ?? [];
+  const defaultCycleId =
+    availableCycles.find((c) => c.status === 'ACTIVE')?.id ?? availableCycles[0]?.id ?? '';
 
+  const [selectedCycleId, setSelectedCycleId] = useState('');
+  const effectiveCycleId = selectedCycleId || defaultCycleId;
+
+  // Load Offices for the selected cycle
   const officesQuery = useQuery({
-    queryKey: ['offices', activeCycle?.id],
-    queryFn: () => electionApi.listOffices({ electionCycleId: activeCycle!.id }),
-    enabled: !!activeCycle,
+    queryKey: ['offices', effectiveCycleId],
+    queryFn: () => electionApi.listOffices({ electionCycleId: effectiveCycleId }),
+    enabled: !!effectiveCycleId,
     staleTime: 60_000,
   });
 
@@ -67,33 +69,64 @@ export function CandidateRegistrationPage() {
   const [partyId, setPartyId] = useState('');
   const [name, setName] = useState('');
   const [manifesto, setManifesto] = useState('');
-  const [photoRef, setPhotoRef] = useState('');
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
   const selectedOffice = officesQuery.data?.find((o) => o.id === officeId);
+  const effectiveJurisdiction = selectedOffice?.jurisdictionValue ?? '';
 
-  // Auto-fill jurisdiction from the selected office — the office already
-  // encodes its jurisdiction, so the candidate's must match.
-    const effectiveJurisdiction = selectedOffice?.jurisdictionValue ?? '';
+  function handleImageChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 3 * 1024 * 1024) {
+      setFormError('Image size must be under 3MB.');
+      return;
+    }
+
+    setPhotoFile(file);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setPhotoPreview(reader.result as string);
+      setFormError(null);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removePhoto() {
+    setPhotoPreview(null);
+    setPhotoFile(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
 
   const mutation = useMutation({
-    mutationFn: (payload: CandidateRegistrationRequest) => candidateApi.register(payload),
+    mutationFn: (payload: any) => candidateApi.register(payload),
     onSuccess: () => {
-      navigate('/admin', { replace: true });
+      navigate('/admin/candidates', { replace: true });
     },
     onError: (err) => {
       const norm = normalizeApiError(err);
       if (norm.fieldErrors) setFieldErrors(norm.fieldErrors);
-      // 403 from the backend when the admin's scope doesn't cover this
-      // office's jurisdiction is shown verbatim — the backend's detail
-      // explains which scope is missing.
-      setFormError(norm.message);
+      // Give clear actionable feedback if it's a 409 conflict
+      if (norm.status === 409) {
+        setFormError(
+          norm.message ||
+            'Scope or duplicate conflict: Your admin account is not scoped to this office/jurisdiction, or this party already has a candidate for this office.'
+        );
+      } else {
+        setFormError(norm.message);
+      }
     },
   });
 
   function validate(): boolean {
     const errs: Record<string, string> = {};
+    if (!effectiveCycleId) errs.cycleId = 'Please select an election cycle.';
     if (!officeId) errs.officeId = 'Select an office.';
     if (!partyId) errs.partyId = 'Select a party.';
     if (!name.trim()) errs.name = 'Enter the candidate name.';
@@ -102,263 +135,289 @@ export function CandidateRegistrationPage() {
     return Object.keys(errs).length === 0;
   }
 
-  function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || isUploading) return;
     setFormError(null);
     if (!validate()) return;
+
+    // Pre-check for an existing candidate for this party + office + cycle
+    try {
+      const existing = await candidateApi.listForOffice(officeId, true);
+      const clash = existing.find(
+        (c) =>
+          c.status !== 'REJECTED' &&
+          c.partyId === partyId &&
+          c.electionCycleId === effectiveCycleId,
+      );
+      if (clash) {
+        setFormError(
+          `This party already has a ${clash.status} candidate (${clash.name}) for this office.`,
+        );
+        return;
+      }
+    } catch {
+      // If the pre-check fails, fall through and let the server decide
+    }
+
+    // Upload the photo first, if one was selected and uploads are enabled.
+    let uploadedUrl: string | null = null;
+    if (photoFile) {
+      if (!UPLOADS_ENABLED) {
+        // No upload endpoint available — submit null rather than a broken URL.
+        uploadedUrl = null;
+      } else {
+        try {
+          setIsUploading(true);
+          const { url } = await storageApi.uploadCandidatePhoto(photoFile);
+          uploadedUrl = url;
+        } catch (err) {
+          setFormError(
+            normalizeApiError(err).message || 'Photo upload failed. Please try again.',
+          );
+          return;
+        } finally {
+          setIsUploading(false);
+        }
+      }
+    }
+
     mutation.mutate({
       name: name.trim(),
       partyId,
       officeId,
+      electionCycleId: effectiveCycleId,
       jurisdictionValue: effectiveJurisdiction,
       manifesto: manifesto.trim() || null,
-      photoRef: photoRef.trim() || null,
+      photoRef: uploadedUrl,
     });
   }
 
   if (!user || (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN')) {
     return (
-      <main style={shellStyle}>
-        <h1 style={h1Style}>Access denied</h1>
-        <Link to="/" style={{ color: colors.primary }}>
-          ← Home
-        </Link>
-      </main>
+      <div className="p-6 text-center">
+        <h1 className="text-xl font-bold">Access denied</h1>
+        <Link to="/" className="text-primary mt-2 inline-block">← Home</Link>
+      </div>
     );
   }
 
   return (
-    <motion.main
+    <motion.div
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      style={shellStyle}
+      className="max-w-3xl mx-auto space-y-6"
     >
-      <header style={{ marginBottom: spacing[4] }}>
-        <p
-          style={{
-            margin: 0,
-            color: colors.primary,
-            fontWeight: 600,
-            fontSize: typography.size.xs,
-            textTransform: 'uppercase',
-            letterSpacing: 0.5,
-          }}
-        >
-          Admin · Candidate registration
+      <header>
+        <p className="text-xs uppercase font-bold text-primary tracking-wider">
+          Electoral Administration
         </p>
-        <h1 style={h1Style}>Register a candidate</h1>
-        <p style={{ margin: `${spacing[1]}px 0 0`, color: colors.textMuted, fontSize: typography.size.sm }}>
-          The candidate will be created as <strong>PENDING</strong> and must be
-          approved by a Super Admin before appearing on ballots.
+        <h1 className="text-3xl font-extrabold text-text dark:text-white tracking-tight mt-1">
+          Register a Candidate
+        </h1>
+        <p className="text-sm text-text-muted dark:text-gray-400 mt-1">
+          Candidates start as <strong>PENDING</strong> and must be approved by a Super Admin before appearing on citizen ballots.
         </p>
       </header>
 
       <Disclaimer compact />
 
-      {!activeCycle && (
-        <div
-          role="note"
-          style={{
-            marginTop: spacing[4],
-            padding: spacing[3],
-            background: colors.warningSubtle,
-            border: `1px solid ${colors.warning}`,
-            borderRadius: radius.md,
-            fontSize: typography.size.sm,
-          }}
-        >
-          <strong>No active election.</strong> Candidates can only be
-          registered during an ACTIVE election cycle.
+      {availableCycles.length === 0 && !cyclesQuery.isPending && (
+        <div className="p-4 rounded-md bg-warning-subtle border border-warning text-sm text-text dark:text-amber-200">
+          <strong>No open election cycle found.</strong> A Super Administrator must create an election cycle first.
         </div>
       )}
 
-      <form onSubmit={onSubmit} noValidate style={{ marginTop: spacing[6], display: 'flex', flexDirection: 'column', gap: spacing[4] }}>
-        <Select
-          label="Office"
-          value={officeId}
-          onChange={setOfficeId}
-          options={(officesQuery.data ?? []).map((o) => ({
-            value: o.id,
-            label: `${officeTitle(o)} — ${o.jurisdictionValue}`,
-          }))}
-          placeholder={officesQuery.isPending ? 'Loading offices…' : 'Select an office'}
-          error={fieldErrors.officeId}
-          disabled={mutation.isPending || officesQuery.isPending || !activeCycle}
-        />
+      <form onSubmit={onSubmit} noValidate className="space-y-5 bg-white dark:bg-surface-raisedDark p-6 sm:p-8 rounded-lg border border-border dark:border-surface-borderDark shadow-sm">
+        {/* Election Cycle */}
+        <div>
+          <label htmlFor="cycle-select" className="label">Election Cycle</label>
+          <select
+            id="cycle-select"
+            value={effectiveCycleId}
+            onChange={(e) => {
+              setSelectedCycleId(e.target.value);
+              setOfficeId('');
+            }}
+            disabled={mutation.isPending || isUploading || cyclesQuery.isPending}
+            className="input"
+          >
+            {availableCycles.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.year} Election Cycle ({c.status})
+              </option>
+            ))}
+          </select>
+        </div>
 
-        {selectedOffice && (
-          <div style={{ fontSize: typography.size.sm, color: colors.textMuted }}>
-            Jurisdiction: <strong style={{ color: colors.text }}>{selectedOffice.jurisdictionValue}</strong>{' '}
-            <span style={{ color: colors.textMuted }}>({selectedOffice.jurisdictionLevel})</span>
-          </div>
-        )}
+        {/* Office */}
+        <div>
+          <label htmlFor="office-select" className="label">Electoral Office</label>
+          {officesQuery.isPending ? (
+            <p className="text-xs text-text-muted">Loading offices…</p>
+          ) : !officesQuery.data?.length ? (
+            <div className="p-3 rounded-md bg-surface dark:bg-surface-dark border border-border dark:border-surface-borderDark text-xs text-amber-600 dark:text-amber-400">
+              No offices created for this cycle yet. Create an office under <strong>Offices</strong> first.
+            </div>
+          ) : (
+            <select
+              id="office-select"
+              value={officeId}
+              onChange={(e) => setOfficeId(e.target.value)}
+              disabled={mutation.isPending || isUploading || officesQuery.isPending}
+              className="input"
+            >
+              <option value="">Select an office in your scope…</option>
+              {officesQuery.data.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {officeTitle(o)} — {o.jurisdictionValue} ({o.jurisdictionLevel})
+                </option>
+              ))}
+            </select>
+          )}
+          {fieldErrors.officeId && <span className="field-error">{fieldErrors.officeId}</span>}
+          {selectedOffice && (
+            <p className="text-xs text-text-muted dark:text-gray-400 mt-1">
+              Office Jurisdiction: <strong className="text-text dark:text-white">{selectedOffice.jurisdictionValue}</strong> ({selectedOffice.jurisdictionLevel})
+            </p>
+          )}
+        </div>
 
-        <Select
-          label="Party"
-          value={partyId}
-          onChange={setPartyId}
-          options={(partiesQuery.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
-          placeholder={partiesQuery.isPending ? 'Loading parties…' : 'Select a party'}
-          error={fieldErrors.partyId}
-          disabled={mutation.isPending || partiesQuery.isPending}
-        />
+        {/* Party */}
+        <div>
+          <label htmlFor="party-select" className="label">Political Party</label>
+          <select
+            id="party-select"
+            value={partyId}
+            onChange={(e) => setPartyId(e.target.value)}
+            disabled={mutation.isPending || isUploading || partiesQuery.isPending}
+            className="input"
+          >
+            <option value="">{partiesQuery.isPending ? 'Loading parties…' : 'Select a party…'}</option>
+            {partiesQuery.data?.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} {(p as any).abbreviation ? `(${(p as any).abbreviation})` : ''}
+              </option>
+            ))}
+          </select>
+          {fieldErrors.partyId && <span className="field-error">{fieldErrors.partyId}</span>}
+        </div>
 
+        {/* Name */}
         <TextInput
-          label="Candidate name"
+          label="Candidate Full Legal Name"
           name="name"
           value={name}
           onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Dr. Ngozi Balogun"
           error={fieldErrors.name}
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || isUploading}
           required
         />
 
-        <TextArea
-          label="Manifesto (optional)"
-          value={manifesto}
-          onChange={setManifesto}
-          disabled={mutation.isPending}
-        />
+        {/* Image Upload */}
+        <div className="space-y-2">
+          <label className="label">Official Candidate Portrait (Photo)</label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png, image/jpeg, image/jpg, image/webp"
+            onChange={handleImageChange}
+            className="hidden"
+            id="candidate-photo-input"
+          />
 
-        <TextInput
-          label="Photo reference (optional)"
-          name="photoRef"
-          value={photoRef}
-          onChange={(e) => setPhotoRef(e.target.value)}
-          hint="The backend stores an S3 URI. Without an upload endpoint, leave blank to create the candidate without a photo."
-          disabled={mutation.isPending}
-        />
+          {photoPreview ? (
+            <div className="flex items-center gap-4 p-4 border border-border dark:border-surface-borderDark rounded-md bg-surface dark:bg-surface-dark">
+              <img
+                src={photoPreview}
+                alt="Candidate Preview"
+                className="w-20 h-20 rounded-full object-cover border-2 border-primary shadow-sm"
+              />
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-success">✓ Photo Selected</p>
+                {isUploading && (
+                  <p className="text-xs text-text-muted">Uploading photo…</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={mutation.isPending || isUploading}
+                    className="text-xs font-semibold text-primary hover:underline disabled:opacity-50"
+                  >
+                    Change photo
+                  </button>
+                  <span className="text-xs text-text-muted">·</span>
+                  <button
+                    type="button"
+                    onClick={removePhoto}
+                    disabled={mutation.isPending || isUploading}
+                    className="text-xs font-semibold text-danger hover:underline disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              onClick={() => {
+                if (mutation.isPending || isUploading) return;
+                fileInputRef.current?.click();
+              }}
+              className="border-2 border-dashed border-border dark:border-surface-borderDark rounded-md p-6 text-center cursor-pointer hover:border-primary hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+            >
+              <span className="text-3xl block mb-2">📸</span>
+              <p className="text-sm font-semibold text-text dark:text-gray-200">
+                Click to browse candidate photograph
+              </p>
+              <p className="text-xs text-text-muted dark:text-gray-400 mt-1">
+                PNG, JPG, or WEBP up to 3MB
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Manifesto */}
+        <div>
+          <label htmlFor="manifesto-area" className="label">Electoral Manifesto / Platform (Optional)</label>
+          <textarea
+            id="manifesto-area"
+            value={manifesto}
+            onChange={(e) => setManifesto(e.target.value)}
+            disabled={mutation.isPending || isUploading}
+            rows={4}
+            placeholder="Key policies, priorities, and platform summary..."
+            className="input"
+          />
+        </div>
 
         {formError && (
-          <div role="alert" style={{ background: colors.dangerSubtle, border: `1px solid ${colors.danger}`, color: colors.danger, padding: spacing[3], borderRadius: radius.md, fontSize: typography.size.sm }}>
-            {formError}
-            <p style={{ margin: `${spacing[2]}px 0 0`, fontSize: typography.size.xs }}>
-              If this is a scope error, ask a Super Admin to assign you to this
-              office's jurisdiction. Support: {config.supportEmail}.
-            </p>
+          <div role="alert" className="p-3.5 rounded-md bg-danger-subtle border border-danger text-danger text-sm">
+            <p className="font-bold">{formError}</p>
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: spacing[2], flexWrap: 'wrap' }}>
-          <Button type="submit" loading={mutation.isPending} disabled={mutation.isPending || !activeCycle}>
-            {mutation.isPending ? 'Registering…' : 'Register candidate'}
-          </Button>
-          <Link
-            to="/admin"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              padding: `${spacing[2]}px ${spacing[4]}px`,
-              color: colors.text,
-              textDecoration: 'none',
-              border: `1px solid ${colors.border}`,
-              borderRadius: radius.md,
-              fontSize: typography.size.md,
-              fontWeight: 600,
-            }}
+        <div className="flex items-center gap-3 pt-2">
+          <Button
+            type="submit"
+            loading={mutation.isPending || isUploading}
+            disabled={mutation.isPending || isUploading || !availableCycles.length}
           >
+            {mutation.isPending
+              ? 'Registering…'
+              : isUploading
+                ? 'Uploading photo…'
+                : 'Register Candidate'}
+          </Button>
+          <Link to="/admin/candidates" className="btn-secondary">
             Cancel
           </Link>
         </div>
       </form>
-    </motion.main>
-  );
-}
-
-function Select({
-  label,
-  value,
-  onChange,
-  options,
-  placeholder,
-  error,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-  placeholder: string;
-  error?: string;
-  disabled?: boolean;
-}) {
-  const id = `select-${label.replace(/\s+/g, '-').toLowerCase()}`;
-  return (
-    <div>
-      <label htmlFor={id} style={{ display: 'block', fontSize: typography.size.sm, fontWeight: 500, color: colors.text, marginBottom: 4 }}>
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-        aria-invalid={error ? true : undefined}
-        style={{
-          width: '100%',
-          minHeight: 44,
-          padding: `${spacing[2]}px ${spacing[3]}px`,
-          borderRadius: radius.md,
-          border: `1px solid ${error ? colors.danger : colors.border}`,
-          fontSize: typography.size.md,
-          background: colors.surfaceRaised,
-          color: colors.text,
-        }}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      {error && (
-        <p role="alert" style={{ margin: `${spacing[1]}px 0 0`, color: colors.danger, fontSize: typography.size.xs }}>
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function TextArea({
-  label,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  disabled?: boolean;
-}) {
-  const id = `ta-${label.replace(/\s+/g, '-').toLowerCase()}`;
-  return (
-    <div>
-      <label htmlFor={id} style={{ display: 'block', fontSize: typography.size.sm, fontWeight: 500, color: colors.text, marginBottom: 4 }}>
-        {label}
-      </label>
-      <textarea
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-        rows={4}
-        style={{
-          width: '100%',
-          padding: `${spacing[2]}px ${spacing[3]}px`,
-          borderRadius: radius.md,
-          border: `1px solid ${colors.border}`,
-          fontSize: typography.size.md,
-          fontFamily: typography.fontFamily.regular,
-          background: colors.surfaceRaised,
-          color: colors.text,
-          resize: 'vertical',
-        }}
-      />
-    </div>
+    </motion.div>
   );
 }
 
@@ -370,15 +429,6 @@ function officeTitle(o: Office): string {
     case 'HOUSE_OF_REPS': return 'House of Representatives';
     case 'CHAIRMAN': return 'Chairman';
     case 'COUNCILLOR': return 'Councillor';
+    default: return o.type;
   }
 }
-
-const shellStyle: React.CSSProperties = {
-  maxWidth: 720,
-  margin: '0 auto',
-  padding: spacing[6],
-  fontFamily: typography.fontFamily.regular,
-  color: colors.text,
-};
-
-const h1Style: React.CSSProperties = { margin: 0, fontSize: typography.size['2xl'] };

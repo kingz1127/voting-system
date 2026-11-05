@@ -24,8 +24,12 @@ export const candidateApi = {
     return data;
   },
 
-  async approve(id: string): Promise<Candidate> {
-    const { data } = await api.post<Candidate>(`/candidates/${id}/approve`);
+   async approve(id: string): Promise<Candidate> {
+    const { data } = await api.post<Candidate>(
+      `/candidates/${id}/approve`,
+      {},
+      { headers: { 'Content-Type': 'application/json' } },
+    );
     return data;
   },
 
@@ -36,4 +40,6 @@ export const candidateApi = {
     );
     return data;
   },
+
+  
 };

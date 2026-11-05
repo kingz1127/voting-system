@@ -1,6 +1,7 @@
 package com.votingapp.identity.service.impl;
 
 import com.votingapp.common.constants.KafkaTopics;
+import com.votingapp.common.events.IdentityIssuedEvent;
 import com.votingapp.common.events.NotificationRequestedEvent;
 import com.votingapp.identity.dto.IdentityEmailVerificationRequest;
 import com.votingapp.identity.dto.IdentityEmailVerificationResponse;
@@ -225,21 +226,20 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
     }
 
     private void publishIdentityIssued(IdentityRegistration identity, String trigger) {
-        // IdentityIssuedEvent: Voter-service consumes this to move the voter
-        // application forward. See voter-service event consumer.
-        //
-        // This event should NOT be published at registration — only after
-        // email is verified. This is the trigger for downstream services to
-        // consider the identity usable.
-        //
-        // The event contract is IdentityIssuedEvent (see votingapp-common).
-        // If it does not exist in the shared module, PR 2 will add it.
-        //
-        // For now, we log the intent and rely on the ACTIVE-state check
-        // being enforced at /identity/verify. A follow-up PR will wire the
-        // event into voter-service's consumer.
-        log.info("Identity issued (trigger={}): identityId={} appIdentityNumber={}",
-                trigger, identity.getId(), identity.getAppIdentityNumber());
+        IdentityIssuedEvent event = new IdentityIssuedEvent(
+                identity.getId(),
+                identity.getAppIdentityNumber(),
+                trigger,
+                Instant.now(clock)
+        );
+        try {
+            kafka.send(KafkaTopics.IDENTITY_ISSUED, identity.getId().toString(), event);
+            log.info("IdentityIssuedEvent published to Kafka: identityId={} AIN={}",
+                    identity.getId(), identity.getAppIdentityNumber());
+        } catch (Exception e) {
+            log.error("Failed to publish IdentityIssuedEvent for identityId={}: {}",
+                    identity.getId(), e.getMessage());
+        }
     }
 
     private String generateOtp() {

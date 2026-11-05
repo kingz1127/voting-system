@@ -4,71 +4,66 @@ import { clearTokens, setTokens } from '../api/client';
 import { decodeJwt } from '../api/jwt';
 
 type AuthState = {
-  user: AuthenticatedUser | null;
-  /**
-   * Set when biometricRequired: true. Holds the challenge token
-   * (= accessToken from step 1). The user is NOT authenticated yet.
-   */
-  pendingChallengeToken: string | null;
+  user: (AuthenticatedUser & { email?: string; subRole?: 'SUPPORT' | 'ADMIN' }) | null;
+  requiresPasswordChange: boolean;
   isAuthenticated: boolean;
-  /**
-   * Applies a login/biometric/refresh response. Returns 'SESSION' when
-   * the user is now authenticated, 'BIOMETRIC_REQUIRED' when the caller
-   * must complete the biometric step, or 'ERROR' if the JWT is missing
-   * required claims.
-   */
-  applyAuthResponse: (res: AuthResponse) => 'SESSION' | 'BIOMETRIC_REQUIRED' | 'ERROR';
+  applyLogin: (res: AuthResponse, email?: string, subRole?: 'SUPPORT' | 'ADMIN') => void;
+  setSubRole: (subRole: 'SUPPORT' | 'ADMIN') => void;
   logout: () => void;
-  error: string | null;
+  setRequiresPasswordChange: (v: boolean) => void;
 };
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
-  pendingChallengeToken: null,
+  requiresPasswordChange: false,
   isAuthenticated: false,
-  error: null,
 
-  applyAuthResponse: (res) => {
-    if (res.biometricRequired) {
-      set({
-        user: null,
-        pendingChallengeToken: res.accessToken,
-        isAuthenticated: false,
-        error: null,
-      });
-      return 'BIOMETRIC_REQUIRED';
+  applyLogin: (res, email, subRole) => {
+    setTokens({
+      accessToken: res.accessToken,
+      refreshToken: res.refreshToken,
+      sessionId: res.sessionId,
+    });
+    const claims = decodeJwt(res.accessToken);
+    const expiresAtSeconds = Math.floor(
+      new Date(res.accessTokenExpiresAt).getTime() / 1000,
+    );
+
+    const initialSubRole =
+      subRole ||
+      (localStorage.getItem('nv.user.subRole') as 'SUPPORT' | 'ADMIN') ||
+      (email?.toLowerCase().includes('support') ? 'SUPPORT' : 'ADMIN');
+
+    if (initialSubRole) {
+      localStorage.setItem('nv.user.subRole', initialSubRole);
     }
 
-    try {
-      const user = decodeJwt(res.accessToken);
-      setTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
-      set({
-        user,
-        pendingChallengeToken: null,
-        isAuthenticated: true,
-        error: null,
-      });
-      return 'SESSION';
-    } catch (e) {
-      // JWT malformed or missing claims — don't half-login the user.
-      clearTokens();
-      set({
-        user: null,
-        pendingChallengeToken: null,
-        isAuthenticated: false,
-        error: e instanceof Error ? e.message : 'Failed to read session token.',
-      });
-      return 'ERROR';
-    }
+    set({
+      user: {
+        id: claims.id,
+        role: res.role,
+        sessionId: res.sessionId,
+        tokenExpiresAt: expiresAtSeconds,
+        email: email ? email.toLowerCase().trim() : undefined,
+        subRole: initialSubRole,
+      },
+      requiresPasswordChange: res.requiresPasswordChange,
+      isAuthenticated: true,
+    });
+  },
+
+  setSubRole: (subRole) => {
+    localStorage.setItem('nv.user.subRole', subRole);
+    set((state) => ({
+      user: state.user ? { ...state.user, subRole } : null,
+    }));
   },
 
   logout: () => {
     clearTokens();
-    set({
-      user: null,
-      pendingChallengeToken: null,
-      isAuthenticated: false,
-      error: null,
-    });
+    localStorage.removeItem('nv.user.subRole');
+    set({ user: null, requiresPasswordChange: false, isAuthenticated: false });
   },
+
+  setRequiresPasswordChange: (v) => set({ requiresPasswordChange: v }),
 }));

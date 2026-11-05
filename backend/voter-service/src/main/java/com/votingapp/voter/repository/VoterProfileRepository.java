@@ -27,41 +27,38 @@ public interface VoterProfileRepository extends JpaRepository<VoterProfile, UUID
     Page<VoterProfile> findByVerificationStatusOrderByCreatedAtAsc(
             VerificationStatus status, Pageable pageable);
 
-    /**
-     * Approved voters in a state, ordered by name. Used by
-     * VoterProfileService.listApprovedByState.
-     */
+    /** Approved voters in a state, ordered by name. */
     List<VoterProfile> findByRegisteredStateAndVerificationStatusOrderByFullNameAsc(
             NigerianState state, VerificationStatus status);
 
-    /**
-     * Approved voters in a specific LGA, ordered by name. Used by
-     * VoterProfileService.listApprovedByStateAndLga.
-     */
+    /** Approved voters in a specific LGA, ordered by name. */
     List<VoterProfile> findByRegisteredStateAndRegisteredLgaAndVerificationStatusOrderByFullNameAsc(
             NigerianState state, String lga, VerificationStatus status);
 
-    /** Total approved voters in a state (for turnout stats). */
-    @Query("SELECT COUNT(v) FROM VoterProfile v " +
-            "WHERE v.verificationStatus = 'APPROVED' AND v.registeredState = :state")
+    // ── Anti-Fraud Quality Control Queries ──
+    @Query("""
+            SELECT v FROM VoterProfile v
+            WHERE LOWER(TRIM(v.fullName)) = LOWER(TRIM(:fullName))
+              AND v.registeredState = :state
+            """)
+    List<VoterProfile> findByNameAndState(@Param("fullName") String fullName,
+                                          @Param("state") NigerianState state);
+
+    @Query("""
+            SELECT v FROM VoterProfile v
+            WHERE LOWER(TRIM(v.fullName)) = LOWER(TRIM(:fullName))
+            """)
+    List<VoterProfile> findByNameAcrossFederation(@Param("fullName") String fullName);
+
+    @Query("SELECT COUNT(v) FROM VoterProfile v WHERE v.verificationStatus = 'APPROVED' AND v.registeredState = :state")
     long countApprovedByState(@Param("state") NigerianState state);
 
-    /** Total approved voters in a state + LGA. */
-    @Query("SELECT COUNT(v) FROM VoterProfile v " +
-            "WHERE v.verificationStatus = 'APPROVED' " +
-            "AND v.registeredState = :state " +
-            "AND v.registeredLga = :lga")
-    long countApprovedByStateAndLga(@Param("state") NigerianState state,
-                                    @Param("lga") String lga);
+    @Query("SELECT COUNT(v) FROM VoterProfile v WHERE v.verificationStatus = 'APPROVED' AND v.registeredState = :state AND v.registeredLga = :lga")
+    long countApprovedByStateAndLga(@Param("state") NigerianState state, @Param("lga") String lga);
 
-    /** Total registered voters (any status) in a state. */
-    @Query("SELECT COUNT(v) FROM VoterProfile v " +
-            "WHERE v.registeredState = :state")
+    @Query("SELECT COUNT(v) FROM VoterProfile v WHERE v.registeredState = :state")
     long countAllByState(@Param("state") NigerianState state);
 
-    /** Total registered voters (any status) in a state + LGA. */
-    @Query("SELECT COUNT(v) FROM VoterProfile v " +
-            "WHERE v.registeredState = :state AND v.registeredLga = :lga")
-    long countAllByStateAndLga(@Param("state") NigerianState state,
-                               @Param("lga") String lga);
+    @Query("SELECT COUNT(v) FROM VoterProfile v WHERE v.registeredState = :state AND v.registeredLga = :lga")
+    long countAllByStateAndLga(@Param("state") NigerianState state, @Param("lga") String lga);
 }

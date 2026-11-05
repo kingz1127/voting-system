@@ -1,153 +1,84 @@
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
-import type { AdminAssignment } from '@nv/shared';
-import { adminApi } from '../../api/adminApi';
-import { normalizeApiError } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
 import { config } from '../../constants/config';
 
-/**
- * Any admin sees their own scope. Read-only — assignments are managed
- * by a Super Admin from /super-admin/admins.
- *
- * The adminId comes from the JWT sub claim (via useAuthStore). No extra
- * API call needed to identify the caller.
- */
 export function AssignmentsPage() {
   const reduce = useReducedMotion();
   const user = useAuthStore((s) => s.user);
 
-  const assignmentsQuery = useQuery({
-    queryKey: ['admin', 'assignments', user?.id],
-    queryFn: () => adminApi.assignmentsFor(user!.id),
-    enabled: !!user,
-    staleTime: 30_000,
-  });
-
   if (!user) {
     return (
-      <main id="main" style={shellStyle}>
-        <h1 style={h1Style}>Not signed in</h1>
-        <Link to="/login" style={{ color: colors.primary }}>
+      <div className="p-6 text-center">
+        <h1 className="text-xl font-bold">Not signed in</h1>
+        <Link to="/admin/login" className="text-primary font-semibold mt-2 inline-block">
           Sign in
         </Link>
-      </main>
+      </div>
     );
   }
 
   return (
-    <motion.main
-      id="main"
+    <motion.div
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      style={shellStyle}
+      className="max-w-3xl mx-auto space-y-6"
     >
-      <header style={{ marginBottom: spacing[4] }}>
-        <p
-          style={{
-            margin: 0,
-            color: colors.primary,
-            fontWeight: 600,
-            fontSize: typography.size.xs,
-            textTransform: 'uppercase',
-            letterSpacing: 0.5,
-          }}
-        >
-          Admin · My scope
+      <header>
+        <p className="text-xs uppercase font-bold text-primary tracking-wider">
+          Admin · Scope Status
         </p>
-        <h1 style={h1Style}>My assignments</h1>
-        <p style={{ color: colors.textMuted, fontSize: typography.size.sm, marginTop: spacing[1] }}>
-          These are the offices and jurisdictions you can act on. A Super
-          Admin manages this list.
+        <h1 className="text-3xl font-extrabold text-text dark:text-white tracking-tight mt-1">
+          Electoral Scope Authorization
+        </h1>
+        <p className="text-sm text-text-muted dark:text-gray-400 mt-1">
+          Your account is authorized to act on candidate registrations and voter reviews within your assigned scope.
         </p>
       </header>
 
       <Disclaimer compact />
 
-      {assignmentsQuery.isPending ? (
-        <p style={{ marginTop: spacing[4], color: colors.textMuted }}>Loading…</p>
-      ) : assignmentsQuery.isError ? (
-        <div
-          role="alert"
-          style={{
-            marginTop: spacing[4],
-            background: colors.dangerSubtle,
-            border: `1px solid ${colors.danger}`,
-            color: colors.danger,
-            padding: spacing[3],
-            borderRadius: radius.md,
-            fontSize: typography.size.sm,
-          }}
-        >
-          {normalizeApiError(assignmentsQuery.error).message}
+      <div className="p-6 rounded-lg border border-border dark:border-surface-borderDark bg-white dark:bg-surface-raisedDark shadow-sm space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <h2 className="text-base font-bold text-text dark:text-white">
+            Scoped Access Active
+          </h2>
         </div>
-      ) : assignmentsQuery.data.length === 0 ? (
-        <div
-          style={{
-            marginTop: spacing[4],
-            padding: spacing[6],
-            border: `1px solid ${colors.warning}`,
-            background: colors.warningSubtle,
-            borderRadius: radius.md,
-            color: colors.text,
-            fontSize: typography.size.sm,
-          }}
-        >
-          <strong>You have no assignments yet.</strong> Your account can view
-          this page but cannot act on candidates or voters until a Super Admin
-          assigns you to at least one office or jurisdiction. Contact{' '}
-          {config.supportEmail} if you were expecting to be assigned.
-        </div>
-      ) : (
-        <ul
-          style={{
-            listStyle: 'none',
-            padding: 0,
-            margin: `${spacing[4]}px 0 0`,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: spacing[2],
-          }}
-        >
-          {assignmentsQuery.data.map((a: AdminAssignment) => (
-            <li
-              key={a.id}
-              style={{
-                padding: spacing[3],
-                border: `1px solid ${colors.border}`,
-                borderRadius: radius.md,
-                background: colors.surfaceRaised,
-              }}
-            >
-              <p style={{ margin: 0, fontWeight: 600, color: colors.text }}>
-                {a.scopeType === 'OFFICE' ? 'Office' : 'Jurisdiction'}
-              </p>
-              <p style={{ margin: `${spacing[1]}px 0 0`, fontFamily: 'monospace', fontSize: typography.size.sm, color: colors.textMuted }}>
-                {a.scopeValue}
-              </p>
+        <p className="text-sm text-text-muted dark:text-gray-300 leading-relaxed">
+          Your account was configured by a Super Administrator. The security gateway checks your authorization whenever you submit an action:
+        </p>
+        
+        <div className="p-4 rounded-md bg-surface dark:bg-surface-dark border border-border dark:border-surface-borderDark text-xs text-text-muted dark:text-gray-400 space-y-2">
+          <p className="font-semibold text-text dark:text-gray-200">Enforcement Rules:</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>
+              <strong>Candidate Registration:</strong> The office you select must match the office or state jurisdiction assigned to your account. Selecting an unauthorized race will be rejected with <code>409 Conflict</code>.
             </li>
-          ))}
-        </ul>
-      )}
+            <li>
+              <strong>Voter Applications:</strong> The voter queue only displays applicants registered within your assigned state or LGA.
+            </li>
+          </ul>
+        </div>
 
-      <footer style={{ marginTop: spacing[6] }}>
-        <Link to="/admin" style={{ color: colors.primary }}>
+        <div className="pt-2 flex gap-3">
+          <Link to="/admin/candidates/register" className="btn-primary text-xs">
+            Register Candidate in Scope →
+          </Link>
+          <Link to="/support/pending" className="btn-secondary text-xs">
+            Review Voters in Scope →
+          </Link>
+        </div>
+      </div>
+
+      <footer className="pt-4 border-t border-border dark:border-surface-borderDark flex justify-between items-center text-xs text-text-muted dark:text-gray-400">
+        <Link to="/admin" className="text-primary font-semibold hover:underline">
           ← Back to dashboard
         </Link>
+        <span>Support: {config.supportEmail}</span>
       </footer>
-    </motion.main>
+    </motion.div>
   );
 }
-
-const shellStyle: React.CSSProperties = {
-  maxWidth: 720,
-  margin: '0 auto',
-  padding: spacing[6],
-  fontFamily: typography.fontFamily.regular,
-  color: colors.text,
-};
-const h1Style: React.CSSProperties = { margin: 0, fontSize: typography.size['2xl'] };

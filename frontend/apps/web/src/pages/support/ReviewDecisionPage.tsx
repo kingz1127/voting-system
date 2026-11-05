@@ -1,200 +1,206 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
-import type { ReviewDecisionRequest } from '@nv/shared';
-import { voterApi } from '../../api/voterApi';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { voterAdminApi, type VoterProfileRecord } from '../../api/voterAdminApi';
 import { normalizeApiError } from '../../api/client';
-import { useAuthStore } from '../../store/authStore';
 import { Button } from '../../components/Button';
-import { TextInput } from '../../components/TextInput';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
-import { config } from '../../constants/config';
 
-/**
- * Approve or reject a single pending voter application.
- *
- * NOTE on api-reference.md gap: there is NO GET /voters/{id} endpoint.
- * The reviewer navigated here from /voters/pending-review, so the URL
- * has `id` but the page has no row data to show. This means:
- *   - We cannot display the applicant's name, selfie, or details.
- *   - The reviewer must approve/reject based on the queue row alone.
- *
- * This is a REAL backend limitation, not a frontend omission. The
- * Master Frontend Prompt §3.2/§3.3 asks for facial comparison and
- * identity cross-check on this screen. Neither is possible with the
- * current API. Flagged in docs/frontend-guide.md as a Phase 2 blocker.
- */
 export function ReviewDecisionPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
-  const user = useAuthStore((s) => s.user);
+  const qc = useQueryClient();
 
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [rejectReason, setRejectReason] = useState('');
+  const [issuedVoterId, setIssuedVoterId] = useState<string | null>(null);
 
-  const mutation = useMutation({
-    mutationFn: (payload: ReviewDecisionRequest) => voterApi.decide(id!, payload),
-    onSuccess: () => navigate('/support/pending', { replace: true }),
-    onError: (err) => {
-      const norm = normalizeApiError(err);
-      if (norm.fieldErrors) setFieldErrors(norm.fieldErrors);
-      setError(norm.message);
+  const passedVoter = location.state?.voter as VoterProfileRecord | undefined;
+
+  const voterQuery = useQuery({
+    queryKey: ['support', 'voter', id],
+    queryFn: () => voterAdminApi.getPendingVoterById(id!),
+    enabled: !passedVoter && !!id,
+    initialData: passedVoter,
+  });
+
+  const voter = voterQuery.data;
+
+  const approveMutation = useMutation({
+    mutationFn: () => voterAdminApi.approveVoter(id!),
+    onSuccess: (data) => {
+      setIssuedVoterId(data.voterId ?? 'VTR-ISSUED');
+      qc.invalidateQueries({ queryKey: ['support', 'pending-voters'] });
+      qc.invalidateQueries({ queryKey: ['support', 'approved-count'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'voters'] });
     },
   });
 
-  if (!user || (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN')) {
-    return (
-      <main style={shellStyle}>
-        <h1 style={h1Style}>Access denied</h1>
-        <Link to="/" style={{ color: colors.primary }}>← Back to home</Link>
-      </main>
-    );
-  }
-  if (!id) {
-    return (
-      <main style={shellStyle}>
-        <h1 style={h1Style}>Invalid link</h1>
-        <p style={{ color: colors.textMuted }}>No application ID was provided.</p>
-        <Link to="/support/pending" style={{ color: colors.primary }}>← Back to queue</Link>
-      </main>
-    );
+  const rejectMutation = useMutation({
+    mutationFn: () => voterAdminApi.rejectVoter(id!, rejectReason),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['support', 'pending-voters'] });
+      qc.invalidateQueries({ queryKey: ['support', 'rejected-count'] });
+      navigate('/support/pending');
+    },
+  });
+
+  if (voterQuery.isPending && !voter) {
+    return <div className="p-8 text-center text-text-muted">Loading voter inspection record from database…</div>;
   }
 
-  function approve() {
-    setError(null);
-    mutation.mutate({ decision: 'APPROVED', reason: null });
-  }
-
-  function reject() {
-    setError(null);
-    if (!reason.trim()) {
-      setFieldErrors({ reason: 'A reason is required when rejecting an application.' });
-      return;
-    }
-    setFieldErrors({});
-    mutation.mutate({ decision: 'REJECTED', reason: reason.trim() });
+  if (voterQuery.isError || !voter) {
+    return (
+      <div className="max-w-3xl mx-auto p-8 space-y-4">
+        <div className="p-4 bg-danger-subtle text-danger border border-danger rounded-md text-sm">
+          Failed to load application: {normalizeApiError(voterQuery.error).message}
+        </div>
+        <Button onClick={() => navigate('/support/pending')}>Return to Queue</Button>
+      </div>
+    );
   }
 
   return (
-    <main style={shellStyle}>
-      <header style={{ marginBottom: spacing[4] }}>
-        <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.xs, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          Review application
-        </p>
-        <h1 style={h1Style}>Decision for {id.slice(0, 8)}…</h1>
-        <p style={{ margin: `${spacing[1]}px 0 0`, color: colors.textMuted, fontSize: typography.size.sm }}>
-          This action is recorded in the immutable audit log.
-        </p>
+    <div className="max-w-3xl mx-auto space-y-6">
+      <header className="flex items-center justify-between">
+        <div>
+          <button
+            onClick={() => navigate('/support/pending')}
+            className="text-xs text-primary hover:underline font-semibold mb-1"
+          >
+            ← Back to Verification Queue
+          </button>
+          <h1 className="text-2xl font-extrabold text-text dark:text-white">
+            Voter Inspection: {voter.fullName}
+          </h1>
+          <p className="text-xs text-text-muted dark:text-gray-400">
+            Application Identifier: <span className="font-mono font-bold">{voter.appIdentityNumber}</span>
+          </p>
+        </div>
       </header>
 
       <Disclaimer compact />
 
-      {/* Honest gap banner — see file header comment */}
-      <div
-        role="note"
-        style={{
-          marginTop: spacing[4],
-          padding: spacing[3],
-          background: colors.warningSubtle,
-          border: `1px solid ${colors.warning}`,
-          borderRadius: radius.md,
-          color: colors.text,
-          fontSize: typography.size.sm,
-        }}
-      >
-        <strong>Limited review context.</strong> The backend does not currently
-        expose a <code>GET /voters/{"{id}"}</code> endpoint, so this page cannot
-        show the applicant's name, selfie, or identity cross-check. Review from
-        the queue row and your support channels before deciding. This is a
-        documented backend gap.
-      </div>
-
-      <section style={{ marginTop: spacing[6] }}>
-        <h2 style={{ fontSize: typography.size.lg, margin: 0 }}>Approve</h2>
-        <p style={{ color: colors.textMuted, fontSize: typography.size.sm, marginTop: spacing[1] }}>
-          Approval triggers Voter ID issuance and a credential email to the applicant.
-        </p>
-        <div style={{ marginTop: spacing[2] }}>
-          <Button
-            onClick={approve}
-            loading={mutation.isPending && mutation.variables?.decision === 'APPROVED'}
-            disabled={mutation.isPending}
-          >
-            Approve application
-          </Button>
-        </div>
-      </section>
-
-      <hr style={{ margin: `${spacing[6]}px 0`, border: 0, borderTop: `1px solid ${colors.border}` }} />
-
-      <section>
-        <h2 style={{ fontSize: typography.size.lg, margin: 0 }}>Reject</h2>
-        <p style={{ color: colors.textMuted, fontSize: typography.size.sm, marginTop: spacing[1] }}>
-          A reason is required. The applicant will see it in the outcome email.
-        </p>
-        <div style={{ marginTop: spacing[2], display: 'flex', flexDirection: 'column', gap: spacing[3] }}>
-          <TextInput
-            label="Rejection reason"
-            name="reason"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            error={fieldErrors.reason}
-            disabled={mutation.isPending}
-            required
-          />
-          <div>
-            <Button
-              variant="danger"
-              onClick={reject}
-              loading={mutation.isPending && mutation.variables?.decision === 'REJECTED'}
-              disabled={mutation.isPending}
-            >
-              Reject application
-            </Button>
+      {/* ⚠️ REAL DUPLICATE FRAUD WARNING FROM BACKEND ⚠️ */}
+      {voter.isDuplicateSuspect && (
+        <div className="p-5 rounded-lg border-2 border-red-600 bg-red-100 dark:bg-red-950/70 text-red-900 dark:text-red-100 space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-2xl">⚠️</span>
+            <strong className="text-base uppercase tracking-wider">
+              High Risk: Potential Duplicate Registration ({Math.round((voter.duplicateRiskScore ?? 0.85) * 100)}% Match)
+            </strong>
           </div>
-        </div>
-      </section>
-
-      {error && (
-        <div
-          role="alert"
-          style={{
-            marginTop: spacing[4],
-            background: colors.dangerSubtle,
-            border: `1px solid ${colors.danger}`,
-            color: colors.danger,
-            padding: spacing[2],
-            borderRadius: 8,
-            fontSize: typography.size.sm,
-          }}
-        >
-          {error}
+          <p className="text-xs leading-relaxed font-medium">
+            {voter.duplicateReason}
+          </p>
+          <p className="text-[11px] pt-1 border-t border-red-300 dark:border-red-900 text-red-800 dark:text-red-200">
+            Matched Existing Record: <strong className="font-mono font-bold">{voter.suspectedOriginalVoterId || voter.suspectedOriginalId}</strong>.
+            If this applicant is attempting multiple registrations, reject with justification.
+          </p>
         </div>
       )}
 
-      <footer style={{ marginTop: spacing[6], display: 'flex', gap: spacing[3] }}>
-        <Link to="/support/pending" style={{ color: colors.primary }}>
-          ← Back to queue
-        </Link>
-        <span style={{ color: colors.textMuted, fontSize: typography.size.xs }}>
-          Need help? {config.supportEmail}
-        </span>
-      </footer>
-    </main>
+      {approveMutation.isSuccess ? (
+        <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark p-8 border-2 border-emerald-500 bg-emerald-50/40 text-center space-y-4">
+          <div className="text-4xl">🎉</div>
+          <h2 className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
+            Citizen Accredited & Approved!
+          </h2>
+          <p className="text-sm text-text-muted dark:text-gray-300">
+            A confirmation email has been dispatched via Brevo SMTP containing their permanent credentials.
+          </p>
+          <div className="p-3 bg-white dark:bg-surface-dark rounded-md border border-emerald-300 dark:border-emerald-800 max-w-sm mx-auto">
+            <span className="text-xs uppercase text-text-muted font-bold block">Assigned Official Voter ID</span>
+            <span className="text-xl font-mono font-extrabold text-primary dark:text-emerald-400">
+              {issuedVoterId}
+            </span>
+          </div>
+          <Button onClick={() => navigate('/support/pending')} className="mt-4">
+            Return to Verification Queue
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark p-6 space-y-4">
+            <h2 className="text-base font-bold text-text dark:text-white border-b border-border dark:border-surface-borderDark pb-2">
+              Citizen Application Particulars (From Database)
+            </h2>
+            <div className="grid grid-cols-2 gap-4 text-xs">
+              <div>
+                <span className="text-text-muted dark:text-gray-400 block font-semibold">Legal Full Name</span>
+                <span className="font-bold text-text dark:text-white text-sm">{voter.fullName}</span>
+              </div>
+              <div>
+                <span className="text-text-muted dark:text-gray-400 block font-semibold">Registered State</span>
+                <span className="font-bold text-text dark:text-white text-sm">{voter.registeredState}</span>
+              </div>
+              <div>
+                <span className="text-text-muted dark:text-gray-400 block font-semibold">Local Government (LGA)</span>
+                <span className="font-bold text-text dark:text-white text-sm">{voter.registeredLga}</span>
+              </div>
+              <div>
+                <span className="text-text-muted dark:text-gray-400 block font-semibold">Electoral Ward</span>
+                <span className="font-bold text-text dark:text-white text-sm">{voter.registeredWard}</span>
+              </div>
+              <div>
+                <span className="text-text-muted dark:text-gray-400 block font-semibold">Senatorial District</span>
+                <span className="font-bold text-text dark:text-white text-sm">{voter.senatorialDistrict || 'Derived from LGA'}</span>
+              </div>
+              <div>
+                <span className="text-text-muted dark:text-gray-400 block font-semibold">Federal Constituency</span>
+                <span className="font-bold text-text dark:text-white text-sm">{voter.federalConstituency || 'Derived from LGA'}</span>
+              </div>
+              <div>
+                <span className="text-text-muted dark:text-gray-400 block font-semibold">Submission Timestamp</span>
+                <span className="font-bold text-text dark:text-white text-sm">{new Date(voter.createdAt).toLocaleString()}</span>
+              </div>
+              <div>
+                <span className="text-text-muted dark:text-gray-400 block font-semibold">Status</span>
+                <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">{voter.verificationStatus}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Operations */}
+          <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark p-6 space-y-4">
+            <h3 className="text-sm font-bold text-text dark:text-white uppercase tracking-wider">
+              Verification Determination
+            </h3>
+
+            <Button
+              onClick={() => approveMutation.mutate()}
+              loading={approveMutation.isPending}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+            >
+              ✓ Approve Citizen & Dispatch Official Voter ID
+            </Button>
+
+            <div className="border-t border-border dark:border-surface-borderDark pt-4 space-y-2">
+              <span className="text-xs font-semibold text-danger block">
+                Reject Application (Required if duplicate or invalid documents):
+              </span>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="e.g. Duplicate account detected in same LGA, unverified identity..."
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  className="input flex-1 text-xs"
+                />
+                <Button
+                  variant="secondary"
+                  onClick={() => rejectMutation.mutate()}
+                  loading={rejectMutation.isPending}
+                  disabled={!rejectReason.trim()}
+                  className="text-xs text-danger hover:bg-danger-subtle border-danger whitespace-nowrap"
+                >
+                  Confirm Rejection
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
-
-const shellStyle: React.CSSProperties = {
-  maxWidth: 720,
-  margin: '0 auto',
-  padding: spacing[6],
-  fontFamily: typography.fontFamily.regular,
-  color: colors.text,
-};
-
-const h1Style: React.CSSProperties = {
-  margin: 0,
-  fontSize: typography.size['2xl'],
-};

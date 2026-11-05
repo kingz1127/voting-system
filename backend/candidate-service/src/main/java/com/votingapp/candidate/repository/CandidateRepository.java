@@ -22,6 +22,12 @@ public interface CandidateRepository extends JpaRepository<Candidate, UUID> {
      * in the cycle. Used to prevent duplicate registrations before hitting the
      * database unique constraint.
      */
-    boolean existsByElectionCycleIdAndOfficeIdAndPartyIdAndNameIgnoreCase(
-            UUID electionCycleId, UUID officeId, UUID partyId, String name);
+
+
+    boolean existsByElectionCycleIdAndOfficeIdAndPartyIdAndNameIgnoreCaseAndStatusNot(
+            UUID electionCycleId,
+            UUID officeId,
+            UUID partyId,
+            String name,
+            CandidateStatus status);
 }

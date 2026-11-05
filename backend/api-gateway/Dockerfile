@@ -21,7 +21,7 @@ COPY audit-service/pom.xml          audit-service/pom.xml
 # (doxia, flexmark, jetty) and drops mid-transfer on flaky networks.
 # `package` below downloads exactly what this service needs.
 COPY api-gateway/src/ api-gateway/src/
-RUN mvn -B -q -pl api-gateway -am -DskipTests package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -Dmaven.wagon.http.retryHandler.count=5 -B -q -pl api-gateway -am -DskipTests package
 
 # ---- runtime stage ----
 FROM eclipse-temurin:17-jre-jammy

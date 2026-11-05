@@ -60,11 +60,11 @@ class VoterStatsControllerTest {
     void statsReturnsCounts() throws Exception {
         // Two approved voters, one pending, all in Lagos
         VoterProfile approved1 = repository.saveAndFlush(makeProfile(NigerianState.LAGOS));
-        approved1.approve(UUID.randomUUID(), Instant.now());
+        approved1.approve(UUID.randomUUID(), "VTR-2027-00000001", Instant.now());
         repository.saveAndFlush(approved1);
 
         VoterProfile approved2 = repository.saveAndFlush(makeProfile(NigerianState.LAGOS));
-        approved2.approve(UUID.randomUUID(), Instant.now());
+        approved2.approve(UUID.randomUUID(), "VTR-2027-00000002", Instant.now());
         repository.saveAndFlush(approved2);
 
         repository.saveAndFlush(makeProfile(NigerianState.LAGOS)); // pending
@@ -81,7 +81,7 @@ class VoterStatsControllerTest {
     @Test
     void statsFiltersByLga() throws Exception {
         VoterProfile p = repository.saveAndFlush(makeProfile(NigerianState.LAGOS));
-        p.approve(UUID.randomUUID(), Instant.now());
+        p.approve(UUID.randomUUID(), "VTR-2027-00000003", Instant.now());
         repository.saveAndFlush(p);
 
         mockMvc.perform(get("/voters/stats").param("state", "LAGOS").param("lga", "Ikeja")

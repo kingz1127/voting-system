@@ -199,16 +199,18 @@ services:
       ELECTION_SERVICE_URL: ${ELECTION_SERVICE_URL}
     ports:
       - "${CANDIDATE_PORT}:${CANDIDATE_PORT}"
+    volumes:
+      - ./uploads/candidate-photos:/app/uploads/candidate-photos
     depends_on:
-      postgres:         { condition: service_healthy }
-      redis:            { condition: service_healthy }
-      kafka:            { condition: service_healthy }
-      auth-service:     { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      auth-service: { condition: service_healthy }
       election-service: { condition: service_healthy }
     healthcheck:
       <<: *java-health-timing
-      test: ["CMD-SHELL", "wget -qO- http://localhost:${CANDIDATE_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-    networks: [voting-net]
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:${CANDIDATE_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
+    networks: [ voting-net ]
 
   voter-service:
     build:

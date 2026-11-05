@@ -12,7 +12,7 @@ import Animated, {
   withTiming,
   useReducedMotion,
 } from 'react-native-reanimated';
-import { colors, radius, spacing, typography, minTouchTarget } from '../../../../src/theme';
+import { colors, radius, spacing, typography, minTouchTarget } from '../../src/theme';
 
 type Variant = 'primary' | 'secondary' | 'danger';
 

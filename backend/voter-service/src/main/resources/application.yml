@@ -28,6 +28,15 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+
 server:
   port: ${VOTER_PORT:8086}
   error:
@@ -67,22 +76,4 @@ logging:
     com.votingapp: INFO
     org.hibernate.SQL: WARN
     org.springframework.orm.jpa: WARN
-
----
-# Development profile: Swagger UI enabled, more verbose logging.
-spring:
-  config:
-    activate:
-      on-profile: dev
-
-springdoc:
-  api-docs:
-    enabled: true
-  swagger-ui:
-    enabled: true
-    path: /swagger-ui.html
-
-logging:
-  level:
-    com.votingapp: DEBUG
-    org.hibernate.SQL: DEBUG
+    org.apache.kafka: WARN

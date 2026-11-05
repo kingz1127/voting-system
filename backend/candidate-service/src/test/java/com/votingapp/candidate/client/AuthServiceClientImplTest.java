@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuthServiceClientImplTest {
 
+    private static final String TEST_TOKEN = "test-service-token-at-least-32-characters";
+
     private MockWebServer server;
     private AuthServiceClientImpl client;
 
@@ -30,7 +32,9 @@ class AuthServiceClientImplTest {
 
         AuthServiceProperties properties = new AuthServiceProperties(
                 server.url("/").toString().replaceAll("/$", ""),
-                Duration.ofSeconds(2));
+                Duration.ofSeconds(2),
+                TEST_TOKEN
+        );
         client = new AuthServiceClientImpl(WebClient.builder(), properties);
     }
 
@@ -53,8 +57,9 @@ class AuthServiceClientImplTest {
 
         RecordedRequest req = server.takeRequest();
         assertEquals("GET", req.getMethod());
-        assertTrue(req.getPath().startsWith(
-                "/admin/assignments/" + adminId + "/has-scope"));
+        assertEquals(TEST_TOKEN, req.getHeader("X-Service-Token"));
+        assertTrue(req.getPath().startsWith("/internal/has-scope"));
+        assertTrue(req.getPath().contains("adminId=" + adminId));
         assertTrue(req.getPath().contains("scopeType=OFFICE"));
         assertTrue(req.getPath().contains("scopeValue=" + officeId));
     }
@@ -70,6 +75,19 @@ class AuthServiceClientImplTest {
     }
 
     @Test
+    void returnsFalseWhenTokenNotConfigured() {
+        AuthServiceProperties noTokenProps = new AuthServiceProperties(
+                server.url("/").toString().replaceAll("/$", ""),
+                Duration.ofSeconds(2),
+                null
+        );
+        AuthServiceClientImpl unauthenticatedClient =
+                new AuthServiceClientImpl(WebClient.builder(), noTokenProps);
+
+        assertFalse(unauthenticatedClient.hasOfficeScope(UUID.randomUUID(), UUID.randomUUID()));
+    }
+
+    @Test
     void returnsFalseOn500() {
         server.enqueue(new MockResponse().setResponseCode(500).setBody("boom"));
         assertFalse(client.hasOfficeScope(UUID.randomUUID(), UUID.randomUUID()));
@@ -77,7 +95,6 @@ class AuthServiceClientImplTest {
 
     @Test
     void returnsFalseOn404() {
-        // Simulates the pre-Batch-4.7 state where the endpoint does not exist.
         server.enqueue(new MockResponse().setResponseCode(404));
         assertFalse(client.hasOfficeScope(UUID.randomUUID(), UUID.randomUUID()));
     }
@@ -110,7 +127,6 @@ class AuthServiceClientImplTest {
 
     @Test
     void returnsFalseOnTimeout() {
-        // Enqueue a response that is slow enough to trigger the 2s timeout.
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")

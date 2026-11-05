@@ -2,13 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
-import type { AuditEntry } from '@nv/shared';
 import { auditApi } from '../../api/auditApi';
 import { electionApi } from '../../api/electionApi';
 import { voterApi } from '../../api/voterApi';
 import { normalizeApiError } from '../../api/client';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
 import { config } from '../../constants/config';
 
 export function SuperAdminDashboardPage() {
@@ -34,104 +32,176 @@ export function SuperAdminDashboardPage() {
   });
 
   return (
-    <motion.main
+    <motion.div
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      style={shellStyle}
+      className="max-w-6xl mx-auto space-y-6"
     >
-      <header style={{ marginBottom: spacing[4] }}>
-        <p style={{ margin: 0, color: colors.primary, fontSize: typography.size.xs, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          Super Admin dashboard
-        </p>
-        <h1 style={h1Style}>System overview</h1>
-      </header>
+      <div>
+        <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-pill bg-primary-subtle dark:bg-primary-darkSubtle text-primary font-bold text-xs uppercase tracking-wider mb-2">
+          Super Admin Control Center
+        </div>
+        <h1 className="text-3xl font-extrabold text-text dark:text-white tracking-tight">
+          System Overview & Operations
+        </h1>
+      </div>
 
       <Disclaimer compact />
 
-      <section style={{ marginTop: spacing[6], display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: spacing[3] }}>
-        <Card title="Elections">
-          {cyclesQuery.isPending ? (
-            <Skel />
-          ) : cyclesQuery.isError ? (
-            <Err error={cyclesQuery.error} />
-          ) : (
-            <>
-              <p style={{ margin: 0, fontSize: typography.size['3xl'], fontWeight: 700 }}>
+      {/* Metrics Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark flex flex-col justify-between">
+          <div>
+            <span className="text-xs font-bold text-text-muted dark:text-gray-400 uppercase tracking-wider">
+              Elections
+            </span>
+            {cyclesQuery.isPending ? (
+              <div className="h-9 w-16 bg-gray-200 dark:bg-gray-700 rounded animate-pulse my-2" />
+            ) : cyclesQuery.isError ? (
+              <p className="text-sm text-danger mt-2">{normalizeApiError(cyclesQuery.error).message}</p>
+            ) : (
+              <p className="text-3xl font-extrabold text-text dark:text-white mt-1">
                 {cyclesQuery.data?.length ?? 0}
               </p>
-              <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
-                {cyclesQuery.data?.filter((c) => c.status === 'ACTIVE').length ?? 0} active
-              </p>
-            </>
-          )}
-        </Card>
-
-        <Card title="Pending voters">
-          {queueQuery.isPending ? (
-            <Skel />
-          ) : queueQuery.isError ? (
-            <Err error={queueQuery.error} />
-          ) : (
-            <>
-              <p style={{ margin: 0, fontSize: typography.size['3xl'], fontWeight: 700 }}>
-                {queueQuery.data?.totalElements ?? 0}
-              </p>
-              <Link to="/support/pending" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
-                Review queue →
-              </Link>
-            </>
-          )}
-        </Card>
-
-        <Card title="Turnout">
-          {/* backend gap: /voters/stats votedCount is always 0 (documented
-              in api-reference.md). Do NOT render 0 — it would lie. */}
-          <p style={{ margin: 0, fontSize: typography.size.sm, color: colors.textMuted }}>
-            Not available. <code>/voters/stats</code> <code>votedCount</code>{' '}
-            is not yet implemented in the backend.
-          </p>
-        </Card>
-      </section>
-
-      <section style={{ marginTop: spacing[6] }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <h2 style={{ fontSize: typography.size.lg, margin: 0 }}>Recent audit events</h2>
-          <Link to="/results" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
-            View live results →
+            )}
+            <p className="text-xs text-text-muted dark:text-gray-400">
+              {cyclesQuery.data?.filter((c) => c.status === 'ACTIVE').length ?? 0} active election cycle
+            </p>
+          </div>
+          <Link to="/super-admin/elections" className="text-sm font-semibold text-primary hover:underline mt-4 inline-block">
+            Manage Cycles →
           </Link>
         </div>
+
+        <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark flex flex-col justify-between">
+          <div>
+            <span className="text-xs font-bold text-text-muted dark:text-gray-400 uppercase tracking-wider">
+              Pending Voter Reviews
+            </span>
+            {queueQuery.isPending ? (
+              <div className="h-9 w-16 bg-gray-200 dark:bg-gray-700 rounded animate-pulse my-2" />
+            ) : queueQuery.isError ? (
+              <p className="text-sm text-danger mt-2">{normalizeApiError(queueQuery.error).message}</p>
+            ) : (
+              <p className="text-3xl font-extrabold text-text dark:text-white mt-1">
+                {queueQuery.data?.totalElements ?? 0}
+              </p>
+            )}
+            <p className="text-xs text-text-muted dark:text-gray-400">Applications awaiting identity review</p>
+          </div>
+          <Link to="/support/pending" className="text-sm font-semibold text-primary hover:underline mt-4 inline-block">
+            Open Review Queue →
+          </Link>
+        </div>
+
+        <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark flex flex-col justify-between">
+          <div>
+            <span className="text-xs font-bold text-text-muted dark:text-gray-400 uppercase tracking-wider">
+              Live Aggregate Results
+            </span>
+            <p className="text-xs text-text-muted dark:text-gray-400 mt-2">
+              Inspect real-time vote aggregates streamed directly from the live websocket feed.
+            </p>
+          </div>
+          <Link to="/results" className="text-sm font-semibold text-primary hover:underline mt-4 inline-block">
+            View Live Results →
+          </Link>
+        </div>
+      </div>
+
+      {/* Administrative Modules Grid */}
+      <div>
+        <h2 className="text-lg font-bold text-text dark:text-white mb-3">
+          Administrative Modules
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <ToolCard
+            title="Administrator Accounts"
+            description="Invite new admins, manage scope assignments (office/jurisdiction), suspend, or reactivate accounts."
+            linkTo="/super-admin/admins"
+            linkText="Manage Admins →"
+          />
+          <ToolCard
+            title="Election Cycles"
+            description="Create upcoming election cycles, monitor active cycles, or force-close elections with justification."
+            linkTo="/super-admin/elections"
+            linkText="Manage Cycles →"
+          />
+          <ToolCard
+            title="Offices & Jurisdictions"
+            description="Configure electoral offices (President, Governor, Senator, Reps, Chairman, Councillor) per cycle."
+            linkTo="/super-admin/offices"
+            linkText="Manage Offices →"
+          />
+          <ToolCard
+            title="Political Parties"
+            description="Register officially recognized political parties, abbreviations, and references."
+            linkTo="/super-admin/parties"
+            linkText="Manage Parties →"
+          />
+          <ToolCard
+            title="Candidate Approvals"
+            description="Review candidate registrations submitted by scoped admins and approve or reject them."
+            linkTo="/super-admin/candidates/pending"
+            linkText="Candidate Approval Queue →"
+          />
+          <ToolCard
+            title="Voter Identity Queue"
+            description="Review pending identity applications and compare submitted details for approval."
+            linkTo="/support/pending"
+            linkText="Voter Verification Queue →"
+          />
+        </div>
+      </div>
+
+      {/* Audit Trail */}
+      <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark space-y-4">
+        <div className="flex justify-between items-baseline">
+          <h2 className="text-base font-bold text-text dark:text-white">System Audit Trail</h2>
+          <span className="text-xs text-text-muted dark:text-gray-400">Immutable security event log</span>
+        </div>
+
         {auditQuery.isPending ? (
-          <Skel />
+          <div className="h-20 bg-gray-100 dark:bg-gray-800 rounded animate-pulse" />
         ) : auditQuery.isError ? (
-          <Err error={auditQuery.error} />
-        ) : auditQuery.data.content.length === 0 ? (
-          <p style={{ color: colors.textMuted, fontSize: typography.size.sm }}>
-            No audit events yet.
-          </p>
+          <p className="text-xs text-danger">{normalizeApiError(auditQuery.error).message}</p>
+        ) : !Array.isArray(auditQuery.data?.content) || auditQuery.data.content.length === 0 ? (
+          <p className="text-xs text-text-muted dark:text-gray-400">No audit events logged yet.</p>
         ) : (
           <>
-            <div style={{ marginTop: spacing[2], border: `1px solid ${colors.border}`, borderRadius: radius.md, overflow: 'hidden' }}>
+            <div className="border border-border dark:border-surface-borderDark rounded-md overflow-hidden divide-y divide-border dark:divide-surface-borderDark text-xs">
               {auditQuery.data.content.map((e) => (
-                <AuditRow key={e.eventId} entry={e} />
+                <div key={e.eventId} className="p-3 grid grid-cols-1 md:grid-cols-3 gap-2 items-center bg-surface-raised dark:bg-surface-raisedDark">
+                  <span className="font-mono font-bold text-primary">{e.actionType}</span>
+                  <span className="text-text-muted dark:text-gray-300 truncate">
+                    {e.actorRole} → {e.targetId?.slice(0, 8)}… {e.reason ? ` · ${e.reason}` : ''}
+                  </span>
+                  <span className="text-text-muted dark:text-gray-400 text-right md:text-right">
+                    {new Date(e.occurredAt).toLocaleString()}
+                  </span>
+                </div>
               ))}
             </div>
-            {auditQuery.data.totalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: spacing[2] }}>
+
+            {(auditQuery.data.totalPages ?? 0) > 1 && (
+              <div className="flex justify-between items-center text-xs pt-2">
                 <button
+                  type="button"
                   onClick={() => setAuditPage((p) => Math.max(0, p - 1))}
                   disabled={auditPage === 0}
-                  style={pageBtnStyle}
+                  className="px-3 py-1.5 rounded border border-border dark:border-surface-borderDark disabled:opacity-50"
                 >
                   ← Previous
                 </button>
-                <span style={{ fontSize: typography.size.xs, color: colors.textMuted, alignSelf: 'center' }}>
+                <span className="text-text-muted dark:text-gray-400">
                   Page {auditPage + 1} of {auditQuery.data.totalPages}
                 </span>
                 <button
+                  type="button"
                   onClick={() => setAuditPage((p) => p + 1)}
-                  disabled={auditPage >= auditQuery.data.totalPages - 1}
-                  style={pageBtnStyle}
+                  disabled={auditPage >= (auditQuery.data.totalPages ?? 1) - 1}
+                  className="px-3 py-1.5 rounded border border-border dark:border-surface-borderDark disabled:opacity-50"
                 >
                   Next →
                 </button>
@@ -139,79 +209,25 @@ export function SuperAdminDashboardPage() {
             )}
           </>
         )}
-      </section>
+      </div>
 
-      <p style={{ marginTop: spacing[6], fontSize: typography.size.xs, color: colors.textMuted }}>
-        Need help? {config.supportEmail}
-      </p>
-    </motion.main>
+      <div className="text-xs text-text-muted dark:text-gray-400 text-center">
+        Support desk: {config.supportEmail}
+      </div>
+    </motion.div>
   );
 }
 
-function AuditRow({ entry }: { entry: AuditEntry }) {
+function ToolCard({ title, description, linkTo, linkText }: { title: string; description: string; linkTo: string; linkText: string }) {
   return (
-    <div
-      style={{
-        padding: spacing[2],
-        borderTop: `1px solid ${colors.border}`,
-        display: 'grid',
-        gridTemplateColumns: '140px 1fr auto',
-        gap: spacing[2],
-        fontSize: typography.size.xs,
-        alignItems: 'center',
-      }}
-    >
-      <span style={{ fontFamily: 'monospace' }}>{entry.actionType}</span>
-      <span style={{ color: colors.textMuted }}>
-        {entry.actorRole} → {entry.targetId.slice(0, 8)}…
-        {entry.reason ? ` · ${entry.reason}` : ''}
-      </span>
-      <span style={{ color: colors.textMuted }}>{new Date(entry.occurredAt).toLocaleString()}</span>
+    <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark p-5 flex flex-col justify-between">
+      <div>
+        <h3 className="font-bold text-text dark:text-white text-base">{title}</h3>
+        <p className="text-xs text-text-muted dark:text-gray-400 mt-1">{description}</p>
+      </div>
+      <Link to={linkTo} className="text-sm font-semibold text-primary hover:underline mt-4">
+        {linkText}
+      </Link>
     </div>
   );
 }
-
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        border: `1px solid ${colors.border}`,
-        borderRadius: radius.md,
-        padding: spacing[4],
-        background: colors.surfaceRaised,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: spacing[2],
-      }}
-    >
-      <h2 style={{ margin: 0, fontSize: typography.size.sm, color: colors.textMuted, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        {title}
-      </h2>
-      {children}
-    </div>
-  );
-}
-
-function Skel() { return <div style={{ height: 32, background: colors.surface, borderRadius: radius.sm }} />; }
-function Err({ error }: { error: unknown }) {
-  return <p style={{ margin: 0, color: colors.danger, fontSize: typography.size.sm }}>{normalizeApiError(error).message}</p>;
-}
-
-const pageBtnStyle: React.CSSProperties = {
-  padding: `${spacing[1]}px ${spacing[3]}px`,
-  border: `1px solid ${colors.border}`,
-  borderRadius: radius.sm,
-  background: colors.surfaceRaised,
-  cursor: 'pointer',
-  fontSize: typography.size.sm,
-};
-
-const shellStyle: React.CSSProperties = {
-  maxWidth: 1080,
-  margin: '0 auto',
-  padding: spacing[6],
-  fontFamily: typography.fontFamily.regular,
-  color: colors.text,
-};
-
-const h1Style: React.CSSProperties = { margin: 0, fontSize: typography.size['2xl'] };

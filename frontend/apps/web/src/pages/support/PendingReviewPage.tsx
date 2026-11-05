@@ -1,298 +1,156 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { motion, useReducedMotion } from 'framer-motion';
-import { voterApi } from '../../api/voterApi';
+import { voterAdminApi } from '../../api/voterAdminApi';
 import { normalizeApiError } from '../../api/client';
-import { useAuthStore } from '../../store/authStore';
-import { Button } from '../../components/Button';
 import { Disclaimer } from '../../components/Disclaimer';
-import { config } from '../../constants/config';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
+import { Button } from '../../components/Button';
 
-const PAGE_SIZE = 20;
-
-/**
- * Support dashboard: pending voter verification queue.
- *
- * Endpoint: GET /voters/pending-review?page=&size= (ADMIN or SUPER_ADMIN).
- * Sidebar badge counts use `totalElements` from the same response — no
- * separate endpoint is documented, so no polling here yet. Polling every
- * 30s per Master Frontend Prompt §3.2 will be added in Phase 5 along
- * with the SSE consideration — the doc calls it out as optional.
- */
 export function PendingReviewPage() {
-  const reduce = useReducedMotion();
-  const user = useAuthStore((s) => s.user);
-  const [page, setPage] = useState(0);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterDuplicatesOnly, setFilterDuplicatesOnly] = useState(false);
 
-  const query = useQuery({
-    queryKey: ['pending-review', page],
-    queryFn: () => voterApi.listPendingReview(page, PAGE_SIZE),
-    // Not polling in Phase 2 — see header comment. Add
-    // refetchInterval: 30_000 when you're ready for live badge counts.
+  const pendingQuery = useQuery({
+    queryKey: ['support', 'pending-voters'],
+    queryFn: () => voterAdminApi.listPendingVoters(),
+    staleTime: 5_000,
+    refetchInterval: 15_000,
   });
 
-  if (!user) {
-    return <ForbiddenScreen reason="You must be signed in to view this page." />;
-  }
-  if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') {
-    return <ForbiddenScreen reason="Only Support (Admin) and Super Admin accounts can review the queue." />;
-  }
+  const voters = pendingQuery.data ?? [];
+  const filtered = voters.filter((v) => {
+    const matchesSearch =
+      v.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      v.appIdentityNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      v.registeredState.toLowerCase().includes(searchTerm.toLowerCase());
+    return filterDuplicatesOnly ? matchesSearch && v.isDuplicateSuspect : matchesSearch;
+  });
 
-  if (query.isPending) {
-    return <SkeletonTable reduce={!!reduce} />;
-  }
-
-  if (query.isError) {
-    const norm = normalizeApiError(query.error);
-    return (
-      <main style={shellStyle}>
-        <h1 style={h1Style}>Verification queue</h1>
-        <Disclaimer compact />
-        <div
-          role="alert"
-          style={{
-            background: colors.dangerSubtle,
-            border: `1px solid ${colors.danger}`,
-            color: colors.danger,
-            padding: spacing[3],
-            borderRadius: 8,
-            marginTop: spacing[4],
-          }}
-        >
-          <strong>Could not load the queue.</strong>
-          <p style={{ margin: `${spacing[1]}px 0 0` }}>{norm.message}</p>
-          {norm.correlationId && (
-            <p style={{ margin: `${spacing[2]}px 0 0`, fontSize: typography.size.xs }}>
-              Reference: <code>{norm.correlationId}</code>
-            </p>
-          )}
-        </div>
-        <div style={{ marginTop: spacing[4] }}>
-          <Button onClick={() => query.refetch()}>Try again</Button>
-        </div>
-        <p style={{ marginTop: spacing[4], fontSize: typography.size.xs, color: colors.textMuted }}>
-          If this persists, contact {config.supportEmail}.
-        </p>
-      </main>
-    );
-  }
-
-  const { content, totalElements, totalPages } = query.data;
+  const duplicateCount = voters.filter((v) => v.isDuplicateSuspect).length;
 
   return (
-    <motion.main
-      initial={reduce ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25 }}
-      style={shellStyle}
-    >
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: spacing[3] }}>
+    <div className="space-y-6">
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 style={h1Style}>Verification queue</h1>
-          <p style={{ margin: `${spacing[1]}px 0 0`, color: colors.textMuted, fontSize: typography.size.sm }}>
-            {totalElements} pending application{totalElements === 1 ? '' : 's'}
+          <span className="text-xs uppercase font-bold tracking-wider text-primary">
+            Continuous Voter Registration (CVR)
+          </span>
+          <h1 className="text-3xl font-extrabold text-text dark:text-white">
+            Voter Identity Verification Queue
+          </h1>
+          <p className="text-sm text-text-muted dark:text-gray-400">
+            Inspect applicant records and prevent duplicate voting fraud before issuing credentials.
           </p>
         </div>
-        <Button variant="secondary" onClick={() => query.refetch()} loading={query.isFetching}>
-          Refresh
-        </Button>
+
+        <div className="flex items-center gap-2">
+          {duplicateCount > 0 && (
+            <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 animate-pulse">
+              ⚠️ {duplicateCount} Duplicate Flag{duplicateCount === 1 ? '' : 's'}
+            </span>
+          )}
+          <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+            {voters.length} In Queue
+          </span>
+        </div>
       </header>
 
-      <div style={{ marginTop: spacing[4] }}>
-        <Disclaimer compact />
+      <Disclaimer compact />
+
+      {/* Filter Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <input
+          type="text"
+          placeholder="Search by name, AIN, or state…"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="input max-w-sm text-sm"
+        />
+
+        <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer text-text dark:text-gray-200">
+          <input
+            type="checkbox"
+            checked={filterDuplicatesOnly}
+            onChange={(e) => setFilterDuplicatesOnly(e.target.checked)}
+            className="w-4 h-4 text-primary rounded"
+          />
+          Show Duplicate Suspects Only ({duplicateCount})
+        </label>
       </div>
 
-      {content.length === 0 ? (
-        <div
-          style={{
-            marginTop: spacing[6],
-            padding: spacing[6],
-            background: colors.surface,
-            border: `1px solid ${colors.border}`,
-            borderRadius: radius.md,
-            textAlign: 'center',
-            color: colors.textMuted,
-          }}
-        >
-          No applications pending. Well done — the queue is clear.
-        </div>
-      ) : (
-        <div
-          role="table"
-          aria-label="Pending voter applications"
-          style={{
-            marginTop: spacing[4],
-            border: `1px solid ${colors.border}`,
-            borderRadius: radius.md,
-            overflow: 'hidden',
-            background: colors.surfaceRaised,
-          }}
-        >
-          <div
-            role="row"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '2fr 1.2fr 1fr 1fr auto',
-              gap: spacing[3],
-              padding: spacing[3],
-              background: colors.surface,
-              borderBottom: `1px solid ${colors.border}`,
-              fontWeight: 600,
-              fontSize: typography.size.sm,
-              color: colors.textMuted,
-            }}
-          >
-            <span role="columnheader">App Identity Number</span>
-            <span role="columnheader">State</span>
-            <span role="columnheader">Status</span>
-            <span role="columnheader">Submitted</span>
-            <span role="columnheader" aria-label="Actions" />
+      {/* Applications List */}
+      <div className="grid grid-cols-1 gap-4">
+        {pendingQuery.isPending ? (
+          <div className="p-8 text-center border border-border dark:border-surface-borderDark rounded-lg bg-surface dark:bg-surface-raisedDark">
+            <p className="text-text-muted dark:text-gray-400">Loading pending verification queue from server…</p>
           </div>
-          {content.map((row) => (
+        ) : pendingQuery.isError ? (
+          <div role="alert" className="p-4 rounded-md bg-danger-subtle border border-danger text-danger text-sm">
+            {normalizeApiError(pendingQuery.error).message}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="p-8 text-center border border-border dark:border-surface-borderDark rounded-lg bg-surface dark:bg-surface-raisedDark">
+            <p className="text-text-muted dark:text-gray-400">
+              {filterDuplicatesOnly
+                ? 'No suspected duplicates found in the queue.'
+                : 'No pending voter applications in the review queue.'}
+            </p>
+          </div>
+        ) : (
+          filtered.map((voter) => (
             <div
-              key={row.id}
-              role="row"
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '2fr 1.2fr 1fr 1fr auto',
-                gap: spacing[3],
-                padding: spacing[3],
-                borderTop: `1px solid ${colors.border}`,
-                alignItems: 'center',
-                fontSize: typography.size.sm,
-              }}
+              key={voter.id}
+              className={`card dark:bg-surface-raisedDark p-5 flex flex-col md:flex-row md:items-center justify-between gap-5 transition-all ${
+                voter.isDuplicateSuspect
+                  ? 'border-2 border-red-500 bg-red-50/20 dark:bg-red-950/20'
+                  : 'border border-border dark:border-surface-borderDark'
+              }`}
             >
-              <span role="cell" style={{ fontFamily: 'monospace' }}>
-                {row.appIdentityNumber}
-              </span>
-              <span role="cell">{row.registeredState}</span>
-              <span role="cell">
-                <span
-                  aria-label="Pending verification"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: spacing[1],
-                    padding: `2px ${spacing[2]}px`,
-                    borderRadius: radius.pill,
-                    background: colors.warningSubtle,
-                    color: colors.warning,
-                    fontSize: typography.size.xs,
-                    fontWeight: 600,
-                  }}
-                >
-                  <span aria-hidden>●</span> PENDING
-                </span>
-              </span>
-              <span role="cell" style={{ color: colors.textMuted, fontSize: typography.size.xs }}>
-                {formatDate(row.submittedAt)}
-              </span>
-              <span role="cell">
-                <Link
-                  to={`/support/review/${row.id}`}
-                  style={{
-                    color: colors.primary,
-                    fontWeight: 600,
-                    fontSize: typography.size.sm,
-                    textDecoration: 'none',
-                  }}
-                >
-                  Review →
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base font-bold text-text dark:text-white">{voter.fullName}</h3>
+                  <span className="font-mono text-xs px-2 py-0.5 rounded bg-gray-100 dark:bg-surface-borderDark text-text-muted dark:text-gray-300">
+                    {voter.appIdentityNumber}
+                  </span>
+
+                  {voter.isDuplicateSuspect ? (
+                    <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-red-600 text-white">
+                      ⚠️ FRAUD ALERT: {Math.round((voter.duplicateRiskScore ?? 0.8) * 100)}% Match
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      ✓ Clean Record
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted dark:text-gray-400">
+                  <span><strong>Jurisdiction:</strong> {voter.registeredState} / {voter.registeredLga}</span>
+                  <span><strong>Ward:</strong> {voter.registeredWard}</span>
+                  <span><strong>Submitted:</strong> {new Date(voter.createdAt).toLocaleString()}</span>
+                </div>
+
+                {voter.isDuplicateSuspect && (
+                  <div className="p-2 rounded bg-red-100 dark:bg-red-950/60 text-red-900 dark:text-red-200 text-xs font-medium">
+                    {voter.duplicateReason}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Link to={`/support/review/${voter.id}`} state={{ voter }}>
+                  <Button
+                    variant={voter.isDuplicateSuspect ? 'danger' : 'primary'}
+                    className="px-4 py-2 text-xs font-bold whitespace-nowrap"
+                  >
+                    {voter.isDuplicateSuspect ? 'Inspect Fraud Warning →' : 'Review & Decide →'}
+                  </Button>
                 </Link>
-              </span>
+              </div>
             </div>
-          ))}
-        </div>
-      )}
-
-      {totalPages > 1 && (
-        <nav
-          aria-label="Pagination"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginTop: spacing[4],
-          }}
-        >
-          <Button
-            variant="secondary"
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0 || query.isFetching}
-          >
-            ← Previous
-          </Button>
-          <span style={{ color: colors.textMuted, fontSize: typography.size.sm }}>
-            Page {page + 1} of {totalPages}
-          </span>
-          <Button
-            variant="secondary"
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            disabled={page >= totalPages - 1 || query.isFetching}
-          >
-            Next →
-          </Button>
-        </nav>
-      )}
-    </motion.main>
-  );
-}
-
-function ForbiddenScreen({ reason }: { reason: string }) {
-  return (
-    <main style={shellStyle}>
-      <h1 style={h1Style}>Access denied</h1>
-      <p style={{ color: colors.textMuted }}>{reason}</p>
-      <Link to="/" style={{ color: colors.primary }}>
-        ← Back to home
-      </Link>
-    </main>
-  );
-}
-
-function SkeletonTable({ reduce }: { reduce: boolean }) {
-  const row = (
-    <div
-      key={Math.random()}
-      style={{
-        height: 44,
-        background: colors.surface,
-        borderRadius: radius.sm,
-        marginBottom: spacing[2],
-        opacity: reduce ? 1 : 0.6,
-      }}
-    />
-  );
-  return (
-    <main style={shellStyle} aria-busy="true" aria-label="Loading verification queue">
-      <div style={{ height: 40, width: 240, background: colors.surface, borderRadius: radius.sm }} />
-      <div style={{ height: 16, width: 140, background: colors.surface, borderRadius: radius.sm, marginTop: spacing[2] }} />
-      <div style={{ marginTop: spacing[6] }}>
-        {Array.from({ length: 6 }).map(() => row)}
+          ))
+        )}
       </div>
-    </main>
+    </div>
   );
 }
-
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
-}
-
-const shellStyle: React.CSSProperties = {
-  maxWidth: 960,
-  margin: '0 auto',
-  padding: spacing[6],
-  fontFamily: typography.fontFamily.regular,
-  color: colors.text,
-};
-
-const h1Style: React.CSSProperties = {
-  margin: 0,
-  fontSize: typography.size['2xl'],
-};

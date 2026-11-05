@@ -15,5 +15,8 @@
     "mobile:android": "npm --workspace apps/mobile run android",
     "typecheck": "npm --workspace apps/web run typecheck && npm --workspace apps/mobile run typecheck",
     "test": "npm --workspace apps/web run test && npm --workspace apps/mobile run test"
+  },
+  "devDependencies": {
+    "babel-plugin-module-resolver": "^5.0.3"
   }
 }

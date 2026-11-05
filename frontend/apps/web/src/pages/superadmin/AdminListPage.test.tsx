@@ -21,10 +21,9 @@ import { adminApi } from '../../api/adminApi';
 
 function renderPage(role: 'ADMIN' | 'SUPER_ADMIN') {
   useAuthStore.setState({
-    user: { id: 'sa-uuid', role, tokenExpiresAt: Math.floor(Date.now() / 1000) + 600 },
+    user: { id: 'sa-uuid', role, tokenExpiresAt: Math.floor(Date.now() / 1000) + 600, sessionId: 's1' },
     isAuthenticated: true,
-    pendingChallengeToken: null,
-    error: null,
+    requiresPasswordChange: false,
   });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(

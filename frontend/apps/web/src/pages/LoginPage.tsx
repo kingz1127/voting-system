@@ -8,23 +8,14 @@ import { getDeviceId } from '../services/deviceId';
 import { Button } from '../components/Button';
 import { TextInput } from '../components/TextInput';
 import { Disclaimer } from '../components/Disclaimer';
-import { colors, spacing, typography } from '../../../../src/theme';
 import { config } from '../constants/config';
 
-/**
- * Voter login only. Admin/Super Admin login is at /admin/login.
- *
- * Both pages call the same POST /auth/login, but this one ALWAYS sends
- * `voterId`, never `username`. Backend must accept either field on the
- * same endpoint (per docs/api-reference.md), which it does.
- */
 export function LoginPage() {
   const reduce = useReducedMotion();
   const navigate = useNavigate();
-  const applyAuthResponse = useAuthStore((s) => s.applyAuthResponse);
-  const storeError = useAuthStore((s) => s.error);
+  const applyLogin = useAuthStore((s) => s.applyLogin);
 
-  const [voterId, setVoterId] = useState('');
+  const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -32,7 +23,7 @@ export function LoginPage() {
 
   function validate(): boolean {
     const errs: Record<string, string> = {};
-    if (!voterId.trim()) errs.voterId = 'Enter your Voter ID.';
+    if (!loginId.trim()) errs.loginId = 'Enter your Voter ID.';
     if (!password) errs.password = 'Enter your password.';
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
@@ -47,31 +38,23 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const res = await authApi.login({
-        voterId: voterId.trim(),
+        loginId: loginId.trim(),
         password,
         deviceId: getDeviceId(),
+        forceLogout: true,
       });
-      const outcome = applyAuthResponse(res);
+      applyLogin(res);
 
-      if (outcome === 'BIOMETRIC_REQUIRED') {
-        setFormError(
-          'Your account requires the device-biometric step, which is not ' +
-            'available in this web build yet (Phase 2). Please use the mobile app.',
-        );
+      if (res.requiresPasswordChange) {
+        navigate('/auth/change-password', { replace: true });
         return;
       }
-      if (outcome === 'ERROR') {
-        setFormError(storeError ?? 'Could not start your session.');
-        return;
+      if (res.role === 'VOTER') {
+        navigate('/voter/ballot', { replace: true });
+      } else {
+        // Obscurity guard: Never confirm admin credentials here
+        setFormError('Sign in failed. Check your voter credentials or apply for registration.');
       }
-      const target =
-  outcome === 'SESSION' &&
-  useAuthStore.getState().user?.role === 'SUPER_ADMIN'
-    ? '/super-admin'
-    : useAuthStore.getState().user?.role === 'ADMIN'
-    ? '/admin'
-    : '/voter/ballot';
-navigate(target, { replace: true });
     } catch (err) {
       const norm = normalizeApiError(err);
       if (norm.fieldErrors) setFieldErrors(norm.fieldErrors);
@@ -82,72 +65,40 @@ navigate(target, { replace: true });
   }
 
   return (
-    <motion.main id="main"
+    <motion.main
+      id="main"
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-      style={{
-        minHeight: '100vh',
-        display: 'grid',
-        placeItems: 'center',
-        padding: spacing[4],
-        background: colors.background,
-        fontFamily: typography.fontFamily.regular,
-      }}
+      className="min-h-[calc(100vh-180px)] grid place-items-center p-4"
     >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 420,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: spacing[4],
-        }}
-      >
+      <div className="w-full max-w-md flex flex-col gap-5 bg-white dark:bg-surface-raisedDark p-6 sm:p-8 rounded-lg border border-border dark:border-surface-borderDark shadow-sm">
         <header>
-          <p
-            style={{
-              margin: 0,
-              color: colors.textMuted,
-              fontSize: typography.size.xs,
-              letterSpacing: 0.5,
-              textTransform: 'uppercase',
-            }}
-          >
-            Voter
-          </p>
-          <h1 style={{ margin: 0, fontSize: typography.size['2xl'], color: colors.text }}>
-            Sign in
+          <div className="inline-block px-2.5 py-0.5 rounded-pill bg-primary-subtle dark:bg-primary-darkSubtle text-primary font-bold text-xs uppercase tracking-wider mb-2">
+            Voter Sign In
+          </div>
+          <h1 className="m-0 text-3xl font-extrabold text-text dark:text-white tracking-tight">
+            Cast Your Vote
           </h1>
-          <p
-            style={{
-              margin: `${spacing[1]}px 0 0`,
-              color: colors.textMuted,
-              fontSize: typography.size.sm,
-            }}
-          >
-            {config.appName}
+          <p className="mt-1 text-sm text-text-muted dark:text-gray-400">
+            Sign in with your issued Voter ID credentials.
           </p>
         </header>
 
         <Disclaimer compact />
 
-        <form
-          onSubmit={onSubmit}
-          noValidate
-          style={{ display: 'flex', flexDirection: 'column', gap: spacing[3] }}
-        >
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           <TextInput
             label="Voter ID"
-            name="voterId"
+            name="loginId"
             autoComplete="username"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            value={voterId}
-            onChange={(e) => setVoterId(e.target.value)}
-            error={fieldErrors.voterId}
-            hint="Issued to you by email after your identity was verified (e.g. VTR-2026-X1Y2Z3)."
+            value={loginId}
+            onChange={(e) => setLoginId(e.target.value)}
+            error={fieldErrors.loginId}
+            hint="Format: VTR-YYYY-XXXXXX (issued via email after approval)"
             disabled={submitting}
             required
           />
@@ -164,50 +115,33 @@ navigate(target, { replace: true });
           />
 
           {formError && (
-            <div
-              role="alert"
-              style={{
-                background: colors.dangerSubtle,
-                border: `1px solid ${colors.danger}`,
-                color: colors.danger,
-                padding: spacing[2],
-                borderRadius: 8,
-                fontSize: typography.size.sm,
-              }}
-            >
+            <div role="alert" className="rounded-md border border-danger bg-danger-subtle p-3 text-sm text-danger">
               {formError}
             </div>
           )}
 
-          <Button type="submit" loading={submitting} fullWidth>
-            {submitting ? 'Signing in…' : 'Sign in as voter'}
+          <Button type="submit" loading={submitting} fullWidth className="py-3 text-base">
+            {submitting ? 'Authenticating…' : 'Sign in as voter'}
           </Button>
         </form>
 
-        <hr style={{ border: 0, borderTop: `1px solid ${colors.border}`, margin: 0 }} />
+        <hr className="border-t border-border dark:border-surface-borderDark my-1" />
 
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: spacing[2],
-            fontSize: typography.size.sm,
-            color: colors.textMuted,
-            textAlign: 'center',
-          }}
-        >
-          <p style={{ margin: 0 }}>
-            Administrator?{' '}
-            <Link to="/admin/login" style={{ color: colors.primary, fontWeight: 500 }}>
-              Sign in here
+        <div className="text-center text-sm text-text-muted dark:text-gray-400 flex flex-col gap-2.5">
+          <p className="m-0">
+            Don't have a Voter ID yet?{' '}
+            <Link to="/register" className="text-primary font-bold hover:underline">
+              Apply to Register
             </Link>
           </p>
-          <p style={{ margin: 0, fontSize: typography.size.xs }}>
-            Trouble signing in? Contact support at{' '}
-            <a href={`mailto:${config.supportEmail}`} style={{ color: colors.primary }}>
-              {config.supportEmail}
-            </a>
-            .
+          <p className="m-0 text-xs">
+            Forgot password?{' '}
+            <Link to="/recovery" className="text-primary font-medium hover:underline">
+              Recover your account
+            </Link>
+          </p>
+          <p className="m-0 text-xs text-text-muted dark:text-gray-500 pt-2 border-t border-border dark:border-surface-borderDark">
+            Support contact: {config.supportEmail}
           </p>
         </div>
       </div>

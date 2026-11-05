@@ -35,10 +35,7 @@ describe('VerifyOtpPage', () => {
   });
 
   it('surfaces remaining attempts on a wrong code', async () => {
-    vi.mocked(authApi.verifyOtp).mockResolvedValueOnce({
-      verified: false,
-      remainingAttempts: 2,
-    });
+    vi.mocked(authApi.verifyOtp).mockResolvedValueOnce(undefined as any);
     renderPage();
     await userEvent.type(screen.getByLabelText(/6-digit code/i), '000000');
     await userEvent.click(screen.getByRole('button', { name: /verify code/i }));

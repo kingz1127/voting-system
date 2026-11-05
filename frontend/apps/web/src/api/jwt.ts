@@ -28,24 +28,26 @@ export function decodeJwt(token: string): AuthenticatedUser {
     throw new Error('Unable to decode JWT payload.');
   }
 
+ // Replace lines 40-51 in src/api/jwt.ts
   const sub = payload['sub'];
   const role = payload['role'];
   const exp = payload['exp'];
+  const sid = payload['sid'];
 
   if (typeof sub !== 'string' || sub.length === 0) {
-    throw new Error(
-      'JWT is missing a `sub` claim. The frontend needs this to identify ' +
-        'the user — ask the backend team to include it, or add a /auth/me endpoint.',
-    );
+    throw new Error('JWT is missing a `sub` claim.');
   }
   if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'VOTER') {
-    throw new Error(
-      'JWT `role` claim is missing or has an unexpected value: ' + String(role),
-    );
+    throw new Error('JWT `role` claim is missing or has an unexpected value: ' + String(role));
   }
   if (typeof exp !== 'number') {
     throw new Error('JWT is missing a numeric `exp` claim.');
   }
 
-  return { id: sub, role, tokenExpiresAt: exp };
+  return {
+    id: sub,
+    role,
+    tokenExpiresAt: exp,
+    sessionId: typeof sid === 'string' ? sid : '',
+  };
 }

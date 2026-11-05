@@ -43,16 +43,14 @@ describe('LoginPage (voter)', () => {
   });
 
   it('always sends voterId, never username', async () => {
-    vi.mocked(authApi.login).mockResolvedValueOnce({
-      accessToken: fakeJwt({
-        sub: 'u1',
-        role: 'VOTER',
-        exp: Math.floor(Date.now() / 1000) + 600,
-      }),
-      refreshToken: 'r1',
-      expiresIn: 900,
-      biometricRequired: false,
-    });
+    vi.mocked(authApi.login as any).mockResolvedValueOnce({
+  accessToken: fakeJwt({ sub: 'u2', role: 'SUPER_ADMIN', exp: Math.floor(Date.now() / 1000) + 600 }),
+  accessTokenExpiresAt: '2027-01-01T00:00:00Z',
+  refreshToken: 'r2',
+  sessionId: 's1',
+  role: 'SUPER_ADMIN',
+  requiresPasswordChange: false,
+});
 
     renderLogin();
     await userEvent.type(screen.getByLabelText(/voter id/i), 'VTR-2026-X1Y2Z3');

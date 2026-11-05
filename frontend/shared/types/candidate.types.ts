@@ -1,11 +1,4 @@
-/**
- * Contract: /candidates endpoints (api-reference.md).
- *
- * `photoRef` is a string the backend stores — an S3 URI in the documented
- * setup. The frontend has NO upload endpoint, so registration forms that
- * require a photo cannot be completed end-to-end until the backend adds
- * one. Documented in docs/frontend-guide.md.
- */
+
 export type CandidateStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface Candidate {
@@ -13,11 +6,17 @@ export interface Candidate {
   name: string;
   partyId: string;
   officeId: string;
+  electionCycleId: string;        // ← was missing; backend sends it
   jurisdictionValue: string;
   photoRef?: string | null;
   manifesto?: string | null;
   status: CandidateStatus;
-  registeredByAdminId: string;
+  registeredByAdminId: string | null;   // ← backend can send null
+  approvedByAdminId: string | null;     // ← was missing
+  approvedAt: string | null;            // ← was missing
+  rejectionReason: string | null;       // ← was missing
+  createdAt: string;                    // ← was missing
+  updatedAt: string;                    // ← was missing
 }
 
 /**
@@ -30,6 +29,7 @@ export interface CandidateRegistrationRequest {
   name: string;
   partyId: string;
   officeId: string;
+  electionCycleId: string;        // ← was missing; backend requires it
   jurisdictionValue: string;
   photoRef?: string | null;
   manifesto?: string | null;

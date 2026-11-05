@@ -16,10 +16,9 @@ import { partyApi } from '../../api/partyApi';
 
 function setup() {
   useAuthStore.setState({
-    user: { id: 'u1', role: 'ADMIN', tokenExpiresAt: Math.floor(Date.now() / 1000) + 600 },
+    user: { id: 'u1', role: 'ADMIN', tokenExpiresAt: Math.floor(Date.now() / 1000) + 600, sessionId: 's1' },
     isAuthenticated: true,
-    pendingChallengeToken: null,
-    error: null,
+    requiresPasswordChange: false,
   });
   vi.mocked(electionApi.listCycles).mockResolvedValue([
     { id: 'c1', year: 2027, startDateTime: '', endDateTime: '', status: 'ACTIVE' },

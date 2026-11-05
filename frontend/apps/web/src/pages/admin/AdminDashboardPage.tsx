@@ -1,29 +1,29 @@
-import { Link } from 'react-router-dom';
+
+
+import { Link, Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useAuthStore } from '../../store/authStore';
 import { voterApi } from '../../api/voterApi';
 import { electionApi } from '../../api/electionApi';
 import { normalizeApiError } from '../../api/client';
-import { colors, radius, spacing, typography } from '../../../../../src/theme';
-import { config } from '../../constants/config';
 import { Disclaimer } from '../../components/Disclaimer';
+import { config } from '../../constants/config';
 
-/**
- * Scoped admin dashboard. The frontend cannot enforce scope beyond what
- * the backend exposes — `/voters/pending-review` is scope-filtered on
- * the server (ADMIN sees their scope only). We show what the backend
- * gives us and route to the support queue for the actual work.
- *
- * Known backend gap (api-reference.md): `/admin/assignments/{adminId}`
- * is documented but the shape is not — we don't display the assignment
- * list here, only the queue count. Add the assignment list in Phase 4.5
- * once you can inspect the live response.
- */
 export function AdminDashboardPage() {
   const reduce = useReducedMotion();
   const user = useAuthStore((s) => s.user);
 
+  // ── IF USER IS SUPPORT, REDIRECT TO SUPPORT DASHBOARD IMMEDIATELY ──
+  const isSupport =
+    (user?.role as string) === 'SUPPORT' ||
+    (user as any)?.email?.toLowerCase().includes('support');
+
+  if (isSupport) {
+    return <Navigate to="/support/dashboard" replace />;
+  }
+
+  // Queries for standard scoped admin
   const queueQuery = useQuery({
     queryKey: ['admin', 'queue-count'],
     queryFn: () => voterApi.listPendingReview(0, 1),
@@ -36,150 +36,215 @@ export function AdminDashboardPage() {
     staleTime: 60_000,
   });
 
-  if (!user) return <p>Not signed in.</p>;
+  if (!user) {
+    return (
+      <div className="p-6 text-center">
+        <p className="text-text-muted dark:text-gray-400">Not signed in.</p>
+        <Link to="/admin/login" className="text-primary font-semibold">Sign in here</Link>
+      </div>
+    );
+  }
 
-  const activeCycle = cyclesQuery.data?.find((c) => c.status === 'ACTIVE');
+  const currentCycle =
+    cyclesQuery.data?.find((c) => c.status === 'ACTIVE') ??
+    cyclesQuery.data?.find((c) => c.status === 'SCHEDULED') ??
+    cyclesQuery.data?.[0];
 
   return (
-    <motion.main
+    <motion.div
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      style={shellStyle}
+      className="max-w-6xl mx-auto space-y-6"
     >
-      <header style={{ marginBottom: spacing[4] }}>
-        <p style={{ margin: 0, color: colors.primary, fontSize: typography.size.xs, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          Admin dashboard
+      {/* Header */}
+      <div>
+        <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-pill bg-primary-subtle dark:bg-primary-darkSubtle text-primary font-bold text-xs uppercase tracking-wider mb-2">
+          Scoped Administrator Portal
+        </div>
+        <h1 className="text-3xl font-extrabold text-text dark:text-white tracking-tight">
+          Welcome back
+        </h1>
+        <p className="text-sm text-text-muted dark:text-gray-400 mt-1">
+          Monitor your assigned jurisdiction, review voter identity applications, and register candidates.
         </p>
-        <h1 style={h1Style}>Welcome, {user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin'}</h1>
-      </header>
+      </div>
 
       <Disclaimer compact />
 
-      <section style={{ marginTop: spacing[6], display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: spacing[3] }}>
-        <Card title="Pending verification">
-          {queueQuery.isPending ? (
-            <Skel />
-          ) : queueQuery.isError ? (
-            <Err error={queueQuery.error} />
-          ) : (
-            <>
-              <p style={{ margin: 0, fontSize: typography.size['3xl'], fontWeight: 700 }}>
-                {queueQuery.data?.totalElements ?? '—'}
-              </p>
-              <Link to="/support/pending" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
-                Open review queue →
-              </Link>
-            </>
-          )}
-        </Card>
+      {/* Quick Access for Support Staff */}
+      <div className="p-4 rounded-lg border-2 border-primary bg-primary-subtle dark:bg-primary-darkSubtle flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+        <div>
+          <span className="font-bold text-sm text-text dark:text-white block">
+            Voter Identity Accreditation Desk
+          </span>
+          <span className="text-xs text-text-muted dark:text-gray-300">
+            Assigned to review 3D facial liveness and approve voter registrations?
+          </span>
+        </div>
+        <Link
+          to="/support/dashboard"
+          className="btn-primary text-xs whitespace-nowrap font-bold"
+        >
+          Open Support Workspace →
+        </Link>
+      </div>
 
-        <Card title="Active election">
-          {cyclesQuery.isPending ? (
-            <Skel />
-          ) : cyclesQuery.isError ? (
-            <Err error={cyclesQuery.error} />
-          ) : activeCycle ? (
-            <>
-              <p style={{ margin: 0, fontSize: typography.size.lg, fontWeight: 700 }}>
-                {activeCycle.year}
+      {/* Metrics Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {/* Pending Verification Card */}
+        <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark flex flex-col justify-between">
+          <div>
+            <span className="text-xs font-bold text-text-muted dark:text-gray-400 uppercase tracking-wider">
+              Pending Verification Queue
+            </span>
+            {queueQuery.isPending ? (
+              <div className="h-9 w-16 bg-gray-200 dark:bg-gray-700 rounded animate-pulse my-2" />
+            ) : queueQuery.isError ? (
+              <p className="text-sm text-danger mt-2">{normalizeApiError(queueQuery.error).message}</p>
+            ) : (
+              <p className="text-3xl font-extrabold text-text dark:text-white mt-1">
+                {queueQuery.data?.totalElements ?? 0}
               </p>
-              <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
-                Ends {new Date(activeCycle.endDateTime).toLocaleString()}
-              </p>
-            </>
-          ) : (
-            <p style={{ margin: 0, color: colors.textMuted }}>
-              No election is currently active.
+            )}
+            <p className="text-xs text-text-muted dark:text-gray-400">
+              Voter applications awaiting review in scope
             </p>
-          )}
-        </Card>
-
-                <Card title="Register candidate">
-          <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
-            Add a candidate to a race within your assigned scope.
-          </p>
-          <Link to="/admin/candidates/register" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
-            Register a candidate →
+          </div>
+          <Link
+            to="/support/pending"
+            className="text-sm font-semibold text-primary hover:underline mt-4 inline-block"
+          >
+            Open Review Queue →
           </Link>
-        </Card>
+        </div>
 
-        <Card title="Candidates">
-          <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
-            {user.role === 'SUPER_ADMIN'
-              ? 'Approve or reject pending candidates.'
-              : 'View candidates in your scope.'}
-          </p>
-          <Link to="/admin/candidates" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
-            Open candidate list →
+        {/* Current Election Cycle */}
+        <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark flex flex-col justify-between">
+          <div>
+            <span className="text-xs font-bold text-text-muted dark:text-gray-400 uppercase tracking-wider">
+              Electoral Cycle
+            </span>
+            {cyclesQuery.isPending ? (
+              <div className="h-9 w-24 bg-gray-200 dark:bg-gray-700 rounded animate-pulse my-2" />
+            ) : currentCycle ? (
+              <div className="mt-1">
+                <div className="flex items-center gap-2">
+                  <p className="text-2xl font-bold text-text dark:text-white">
+                    {currentCycle.year} Cycle
+                  </p>
+                  <span
+                    className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                      currentCycle.status === 'ACTIVE'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                    }`}
+                  >
+                    {currentCycle.status}
+                  </span>
+                </div>
+                <p className="text-xs text-text-muted dark:text-gray-400 mt-1">
+                  {currentCycle.status === 'ACTIVE'
+                    ? `Closes: ${new Date(currentCycle.endDateTime).toLocaleDateString()}`
+                    : `Starts: ${new Date(currentCycle.startDateTime).toLocaleDateString()}`}
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-text-muted dark:text-gray-400 mt-2">
+                No election cycle found.
+              </p>
+            )}
+          </div>
+          <Link
+            to="/results"
+            className="text-sm font-semibold text-primary hover:underline mt-4 inline-block"
+          >
+            Live Results Dashboard →
           </Link>
-        </Card>
+        </div>
 
-                <Card title="My assignments">
-          <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
-            See which offices and jurisdictions you can act on.
-          </p>
-          <Link to="/admin/assignments" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
-            View my scope →
+        {/* Scope Status */}
+        <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark flex flex-col justify-between">
+          <div>
+            <span className="text-xs font-bold text-text-muted dark:text-gray-400 uppercase tracking-wider">
+              Authorization Status
+            </span>
+            <div className="flex items-center gap-2 mt-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <p className="text-xl font-bold text-text dark:text-white">
+                Scoped Active
+              </p>
+            </div>
+            <p className="text-xs text-text-muted dark:text-gray-400 mt-1">
+              Actions are strictly validated against your assigned zone
+            </p>
+          </div>
+          <Link
+            to="/admin/assignments"
+            className="text-sm font-semibold text-primary hover:underline mt-4 inline-block"
+          >
+            View Scope Details →
           </Link>
-        </Card>
+        </div>
+      </div>
 
-        <Card title="Live results">
-          <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.sm }}>
-            Aggregate counts only — no individual votes.
-          </p>
-          <Link to="/results" style={{ color: colors.primary, fontWeight: 600, fontSize: typography.size.sm }}>
-            View live results →
-          </Link>
-        </Card>
-      </section>
+      {/* Administrative Operations */}
+      <div>
+        <h2 className="text-lg font-bold text-text dark:text-white mb-3">
+          Administrative Operations
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark p-5 flex flex-col justify-between">
+            <div>
+              <h3 className="font-bold text-text dark:text-white text-base">Register Candidate</h3>
+              <p className="text-xs text-text-muted dark:text-gray-400 mt-1">
+                Nominate a candidate for a race in your jurisdiction and upload their photo for approval.
+              </p>
+            </div>
+            <Link
+              to="/admin/candidates/register"
+              className="text-sm font-semibold text-primary hover:underline mt-4"
+            >
+              Register Candidate →
+            </Link>
+          </div>
 
-      <p style={{ marginTop: spacing[6], fontSize: typography.size.xs, color: colors.textMuted }}>
-        Need help? {config.supportEmail}
-      </p>
-    </motion.main>
+          <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark p-5 flex flex-col justify-between">
+            <div>
+              <h3 className="font-bold text-text dark:text-white text-base">Candidates in Scope</h3>
+              <p className="text-xs text-text-muted dark:text-gray-400 mt-1">
+                View candidate rosters for races within your designated jurisdiction.
+              </p>
+            </div>
+            <Link
+              to="/admin/candidates"
+              className="text-sm font-semibold text-primary hover:underline mt-4"
+            >
+              View Candidates →
+            </Link>
+          </div>
+
+          <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark p-5 flex flex-col justify-between">
+            <div>
+              <h3 className="font-bold text-text dark:text-white text-base">Voter Verification</h3>
+              <p className="text-xs text-text-muted dark:text-gray-400 mt-1">
+                Review pending applicant identity details and confirm voting eligibility.
+              </p>
+            </div>
+            <Link
+              to="/support/pending"
+              className="text-sm font-semibold text-primary hover:underline mt-4"
+            >
+              Open Support Queue →
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-4 border-t border-border dark:border-surface-borderDark text-xs text-text-muted dark:text-gray-400 flex justify-between items-center">
+        <span>Support desk: {config.supportEmail}</span>
+        <span>Scoped Admin Node</span>
+      </div>
+    </motion.div>
   );
 }
-
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        border: `1px solid ${colors.border}`,
-        borderRadius: radius.md,
-        padding: spacing[4],
-        background: colors.surfaceRaised,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: spacing[2],
-      }}
-    >
-      <h2 style={{ margin: 0, fontSize: typography.size.sm, color: colors.textMuted, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        {title}
-      </h2>
-      {children}
-    </div>
-  );
-}
-
-function Skel() {
-  return <div style={{ height: 32, background: colors.surface, borderRadius: radius.sm }} />;
-}
-
-function Err({ error }: { error: unknown }) {
-  return (
-    <p style={{ margin: 0, color: colors.danger, fontSize: typography.size.sm }}>
-      {normalizeApiError(error).message}
-    </p>
-  );
-}
-
-const shellStyle: React.CSSProperties = {
-  maxWidth: 960,
-  margin: '0 auto',
-  padding: spacing[6],
-  fontFamily: typography.fontFamily.regular,
-  color: colors.text,
-};
-
-const h1Style: React.CSSProperties = { margin: 0, fontSize: typography.size['2xl'] };

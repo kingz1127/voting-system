@@ -9,6 +9,7 @@ import java.util.UUID;
 public record VoterProfileResponse(
         UUID id,
         String appIdentityNumber,
+        String voterId,
         String fullName,
         NigerianState registeredState,
         String registeredLga,
@@ -16,6 +17,11 @@ public record VoterProfileResponse(
         String senatorialDistrict,
         String federalConstituency,
         VerificationStatus verificationStatus,
+        boolean isDuplicateSuspect,
+        Double duplicateRiskScore,
+        UUID suspectedOriginalId,
+        String suspectedOriginalVoterId,
+        String duplicateReason,
         Instant verifiedAt,
         String rejectionReason,
         Instant createdAt

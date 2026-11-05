@@ -1,0 +1,132 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── CSS Variables for Dynamic Colors ────────────────────────────── */
+@layer base {
+  :root {
+    --color-background: #FFFFFF;
+    --color-surface: #F9FAFB;
+    --color-surface-raised: #FFFFFF;
+    --color-border: #E5E7EB;
+    --color-border-strong: #9CA3AF;
+    --color-text: #111827;
+    --color-text-muted: #4B5563;
+    --color-primary-subtle: #E7F3EC;
+    --color-danger-subtle: #FEF2F2;
+    --color-warning-subtle: #FFFBEB;
+    --color-success-subtle: #F0FDF4;
+    --color-info-subtle: #EFF6FF;
+  }
+
+  .dark {
+    --color-background: #111827;
+    --color-surface: #1F2937;
+    --color-surface-raised: #1F2937;
+    --color-border: #374151;
+    --color-border-strong: #4B5563;
+    --color-text: #F9FAFB;
+    --color-text-muted: #9CA3AF;
+    --color-primary-subtle: #092F18;
+    --color-danger-subtle: #450A0A;
+    --color-warning-subtle: #451A03;
+    --color-success-subtle: #052E16;
+    --color-info-subtle: #172554;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    @apply bg-white text-gray-900 dark:bg-surface-dark dark:text-gray-100 font-sans transition-colors duration-200;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply text-gray-900 dark:text-white font-bold tracking-tight;
+  }
+
+  p {
+    @apply text-gray-600 dark:text-gray-300;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2 dark:ring-offset-gray-900;
+  }
+}
+
+/* ─── Reusable Components ──────────────────────────────────────────── */
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2
+           min-h-[44px] px-5 py-2.5
+           rounded-md font-semibold text-sm
+           transition-all duration-150
+           disabled:cursor-not-allowed disabled:opacity-60
+           focus-visible:outline-none focus-visible:ring-2
+           focus-visible:ring-primary focus-visible:ring-offset-2;
+  }
+
+  .btn-primary {
+    @apply btn bg-primary text-white
+           hover:bg-primary-hover active:bg-primary-pressed
+           disabled:bg-primary-disabled shadow-sm;
+  }
+
+  .btn-secondary {
+    @apply btn bg-white text-gray-800 border border-border
+           hover:bg-gray-50 active:bg-gray-100
+           dark:bg-surface-raisedDark dark:text-gray-200 dark:border-surface-borderDark dark:hover:bg-gray-700/60
+           shadow-sm;
+  }
+
+  .btn-danger {
+    @apply btn bg-danger text-white
+           hover:bg-red-800 active:bg-red-900 shadow-sm;
+  }
+
+  .btn-full {
+    @apply w-full;
+  }
+
+  .input {
+    @apply block w-full min-h-[44px] px-3.5 py-2.5
+           rounded-md border border-border
+           text-sm text-gray-900 bg-white
+           placeholder:text-gray-400
+           dark:bg-surface-raisedDark dark:border-surface-borderDark dark:text-white dark:placeholder:text-gray-500
+           focus:border-primary focus:ring-1 focus:ring-primary
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary
+           disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-gray-800 transition-colors;
+  }
+
+  .input-error {
+    @apply border-danger focus:border-danger focus:ring-danger dark:border-red-500;
+  }
+
+  .label {
+    @apply block text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1.5;
+  }
+
+  .field-error {
+    @apply block mt-1.5 text-xs text-danger dark:text-red-400 font-medium;
+  }
+
+  .field-hint {
+    @apply block mt-1.5 text-xs text-gray-500 dark:text-gray-400;
+  }
+
+  .card {
+    @apply rounded-lg border border-border bg-white p-5
+           dark:bg-surface-raisedDark dark:border-surface-borderDark
+           shadow-sm transition-colors;
+  }
+
+  .card-lg {
+    @apply rounded-xl border border-border bg-white p-6 sm:p-8
+           dark:bg-surface-raisedDark dark:border-surface-borderDark
+           shadow-sm transition-colors;
+  }
+}

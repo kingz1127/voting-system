@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { authApi } from '../../api/authApi';
@@ -6,68 +6,58 @@ import { normalizeApiError } from '../../api/client';
 import { Button } from '../../components/Button';
 import { TextInput } from '../../components/TextInput';
 import { Disclaimer } from '../../components/Disclaimer';
-import { colors, spacing, typography } from '../../../../../src/theme';
+import { colors, spacing, typography } from '../../theme';
 import { config } from '../../constants/config';
 
 type Purpose = 'REGISTRATION' | 'LOGIN' | 'RECOVERY';
 
-/**
- * Generic OTP verification page. Reachable as:
- *   /auth/verify-otp?identifier=user@example.com&purpose=REGISTRATION
- *
- * The identifier and purpose arrive via query string because the OTP
- * flow is entered from three different contexts (registration, login,
- * recovery) with no shared in-app state yet. Phase 2 uses query params;
- * Phase 3 may move to sessionStorage once the surrounding flows exist.
- */
 export function VerifyOtpPage() {
   const reduce = useReducedMotion();
   const navigate = useNavigate();
   const [params] = useSearchParams();
 
-  const initialIdentifier = params.get('identifier') ?? '';
+  const userId = params.get('userId') ?? params.get('identifier') ?? '';
   const initialPurpose = (params.get('purpose') as Purpose | null) ?? 'REGISTRATION';
 
   const [code, setCode] = useState('');
-  const [identifier, setIdentifier] = useState(initialIdentifier);
   const [purpose] = useState<Purpose>(initialPurpose);
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [remaining, setRemaining] = useState<number | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Countdown timer for resend cooldown
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const interval = setInterval(() => {
+      setCooldown((prev) => prev - 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [cooldown]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (submitting) return;
     setError(null);
+    setInfoMessage(null);
 
     const errs: Record<string, string> = {};
-    if (!identifier.trim()) errs.identifier = 'Enter the email address the code was sent to.';
+    if (!userId.trim()) errs.userId = 'User ID is missing. Please restart authentication.';
     if (!/^\d{6}$/.test(code)) errs.code = 'Enter the 6-digit code.';
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
     setSubmitting(true);
     try {
-      const res = await authApi.verifyOtp({
-        identifier: identifier.trim(),
-        code,
+      await authApi.verifyOtp({
+        userId: userId.trim(),
+        code: code.trim(),
         purpose,
       });
-      if (!res.verified) {
-        setRemaining(res.remainingAttempts ?? null);
-        setError(
-          res.remainingAttempts !== undefined
-            ? `That code is incorrect. ${res.remainingAttempts} attempt${
-                res.remainingAttempts === 1 ? '' : 's'
-              } remaining.`
-            : 'That code is incorrect.',
-        );
-        return;
-      }
-      // Success — Phase 2 uses a simple confirmation page. Real flows
-      // (registration → voter-registration, recovery → biometric
-      // reenroll) arrive in Phase 3.
+
+      // On successful verification, redirect to dashboard or appropriate step
       navigate('/dashboard', { replace: true });
     } catch (err) {
       const norm = normalizeApiError(err);
@@ -75,6 +65,30 @@ export function VerifyOtpPage() {
       setError(norm.message);
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleResend() {
+    if (cooldown > 0 || resending || !userId) return;
+    setError(null);
+    setInfoMessage(null);
+    setResending(true);
+
+    try {
+      const res = await authApi.resendOtp({
+        userId: userId.trim(),
+        purpose,
+      });
+      setInfoMessage(res.message || 'A new verification code has been dispatched.');
+      setCooldown(60); // 60s cooldown
+    } catch (err) {
+      const norm = normalizeApiError(err);
+      if (norm.status === 429 && norm.retryAfterSeconds) {
+        setCooldown(norm.retryAfterSeconds);
+      }
+      setError(norm.message);
+    } finally {
+      setResending(false);
     }
   }
 
@@ -88,11 +102,11 @@ export function VerifyOtpPage() {
       <div style={{ width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', gap: spacing[4] }}>
         <header>
           <p style={{ margin: 0, color: colors.textMuted, fontSize: typography.size.xs, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            {purpose === 'RECOVERY' ? 'Account recovery' : purpose === 'LOGIN' ? 'Login verification' : 'Registration'}
+            {purpose === 'RECOVERY' ? 'Account recovery' : purpose === 'LOGIN' ? 'Login verification' : 'Registration verification'}
           </p>
-          <h1 style={{ margin: 0, fontSize: typography.size['2xl'] }}>Enter your code</h1>
+          <h1 style={{ margin: 0, fontSize: typography.size['2xl'] }}>Enter verification code</h1>
           <p style={{ margin: `${spacing[1]}px 0 0`, color: colors.textMuted, fontSize: typography.size.sm }}>
-            We sent a 6-digit code to your email. It expires in a few minutes.
+            We dispatched a 6-digit one-time code to your contact address on file.
           </p>
         </header>
 
@@ -100,23 +114,13 @@ export function VerifyOtpPage() {
 
         <form onSubmit={onSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: spacing[3] }}>
           <TextInput
-            label="Email address"
-            name="identifier"
-            type="email"
-            autoComplete="email"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            error={fieldErrors.identifier}
-            disabled={submitting}
-            required
-          />
-          <TextInput
-            label="6-digit code"
+            label="6-digit verification code"
             name="code"
             inputMode="numeric"
             pattern="\d{6}"
             maxLength={6}
             autoComplete="one-time-code"
+            autoFocus
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
             error={fieldErrors.code}
@@ -127,26 +131,38 @@ export function VerifyOtpPage() {
           {error && (
             <div role="alert" style={{ background: colors.dangerSubtle, border: `1px solid ${colors.danger}`, color: colors.danger, padding: spacing[2], borderRadius: 8, fontSize: typography.size.sm }}>
               {error}
-              {remaining !== null && remaining <= 0 && (
-                <p style={{ margin: `${spacing[1]}px 0 0` }}>
-                  Too many attempts. Request a new code or contact {config.supportEmail}.
-                </p>
-              )}
+            </div>
+          )}
+
+          {infoMessage && (
+            <div role="status" style={{ background: colors.successSubtle, border: `1px solid ${colors.success}`, color: colors.success, padding: spacing[2], borderRadius: 8, fontSize: typography.size.sm }}>
+              {infoMessage}
             </div>
           )}
 
           <Button type="submit" loading={submitting} fullWidth>
             {submitting ? 'Verifying…' : 'Verify code'}
           </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={handleResend}
+            loading={resending}
+            disabled={cooldown > 0 || resending}
+            fullWidth
+          >
+            {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+          </Button>
         </form>
 
         <div style={{ textAlign: 'center', fontSize: typography.size.sm, color: colors.textMuted }}>
           <p style={{ margin: 0 }}>
-            Didn't get the code?{' '}
-            <Link to="/login" style={{ color: colors.primary }}>Go back and try again</Link>
+            Wrong account details?{' '}
+            <Link to="/login" style={{ color: colors.primary }}>Return to sign in</Link>
           </p>
           <p style={{ margin: `${spacing[1]}px 0 0`, fontSize: typography.size.xs }}>
-            Still stuck? Contact {config.supportEmail}.
+            Support: {config.supportEmail}
           </p>
         </div>
       </div>

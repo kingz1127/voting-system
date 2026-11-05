@@ -2,6 +2,11 @@ spring:
   application:
     name: candidate-service
 
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 3MB
+
   datasource:
     url: ${CANDIDATE_DB_URL:jdbc:postgresql://localhost:5432/candidate}
     username: ${CANDIDATE_DB_USER:postgres}
@@ -62,9 +67,14 @@ app:
     auth:
       base-url: ${AUTH_SERVICE_URL:http://localhost:8083}
       timeout: PT5S
+      service-token: ${AUTH_INTERNAL_SERVICE_TOKEN:}
     election:
       base-url: ${ELECTION_SERVICE_URL:http://localhost:8084}
       timeout: PT5S
+  uploads:
+    dir: ./uploads/candidate-photos          # dev. Prod: /var/voting/uploads/candidate-photos
+    public-base: http://localhost:8080/uploads/candidate-photos
+
 
 logging:
   level:

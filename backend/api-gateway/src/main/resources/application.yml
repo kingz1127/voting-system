@@ -1,10 +1,32 @@
-
 spring:
   application:
     name: api-gateway
 
   cloud:
     gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:3000"       # Vite default
+              - "http://localhost:5173"       # Vite alternate
+              - "http://localhost:19006"      # Expo web
+              - "http://localhost:8081"       # Metro bundler (if RN web)
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders:
+              - "*"                           # Accept all headers (Authorization, Content-Type, X-Correlation-Id, etc.)
+            exposedHeaders:
+              - "X-Correlation-Id"
+              - "Retry-After"
+            allowCredentials: false           # JWT in header, not cookie
+            maxAge: 3600                      # Cache preflight for 1 hour
+
       routes:
         # --- Swagger aggregation routes (must come first) ---
         - id: identity-service-docs
@@ -107,6 +129,11 @@ spring:
           uri: ${CANDIDATE_SERVICE_URL:http://localhost:8085}
           predicates:
             - Path=/candidates/**
+
+        - id: candidate-uploads
+          uri: ${CANDIDATE_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/uploads/**
 
         - id: voter-service
           uri: ${VOTER_SERVICE_URL:http://localhost:8086}
