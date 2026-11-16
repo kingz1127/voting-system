@@ -1,8 +1,6 @@
-package com.votingapp.candidate.controller;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.votingapp.candidate.client.AuthServiceClient;
-import com.votingapp.candidate.repository.CandidateRepository;
+import com.votingapp.election.candidate.client.AuthServiceClient;
+import com.votingapp.election.candidate.repository.CandidateRepository;
 import com.votingapp.common.enums.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

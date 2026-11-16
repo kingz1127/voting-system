@@ -57,11 +57,15 @@ public class SecurityConfig {
                 .cors(cors -> cors.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Error dispatch. Without this, any unhandled exception makes
+                        // Spring forward to /error, which would be rejected with a
+                        // misleading 401 that hides the real failure.
+                        .requestMatchers("/error").permitAll()
+
                         // Actuator
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
 
-                        // Swagger (dev profile only — endpoints exist but springdoc
-                        // is disabled outside dev)
+                        // Swagger (dev profile only)
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
                         // Public auth flows
@@ -71,25 +75,29 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/otp/verify").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/otp/resend").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/recovery/**").permitAll()
-                        // /auth/change-password requires authentication but
-                        // must be allowed for PENDING_VERIFICATION accounts.
-                        // The gateway enforces the "must change password"
-                        // gate for all other endpoints.
+
+                        // Public identity flows
+                        .requestMatchers(HttpMethod.POST, "/identity/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/identity/verify-email").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/identity/*/resend-verification").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/identity/verify").permitAll()
+
+                        // Must be allowed for PENDING_VERIFICATION accounts.
+                        // The gateway enforces the "must change password" gate elsewhere.
                         .requestMatchers(HttpMethod.POST, "/auth/change-password").authenticated()
-                        // Internal service-to-service endpoints. Auth is enforced
-                        // INSIDE the controller via X-Service-Token. Fail-closed
-                        // if the token is not configured (returns 401).
-                        // The gateway must not route /internal publicly.
+
+                        // Internal service-to-service endpoints. Auth is enforced INSIDE
+                        // the controller via X-Service-Token (fail-closed). The gateway
+                        // must not route /internal publicly.
                         .requestMatchers("/internal/**").permitAll()
 
-                        // Admin endpoints — framework-level check.
-                        // Method-level @PreAuthorize further restricts.
-                        .requestMatchers("/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
-// Allow internal and service-to-service scope verification
-                                .requestMatchers(HttpMethod.GET, "/admin/assignments/*/has-scope").permitAll()
+                        // Service-to-service scope check. MUST come before /admin/**
+                        // (first match wins, otherwise this rule is never reached).
+                        .requestMatchers(HttpMethod.GET, "/admin/assignments/*/has-scope").permitAll()
 
-                                // Admin endpoints — framework-level check.
-                                .requestMatchers("/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // Admin endpoints — framework-level check.
+                        .requestMatchers("/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+
                         // Everything else requires authentication.
                         .anyRequest().authenticated()
                 )

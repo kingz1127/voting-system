@@ -1,11 +1,131 @@
+#spring:
+#  application:
+#    name: notification-service
+#
+#  datasource:
+#    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/notification}
+#    username: ${NOTIFICATION_DB_USER:postgres}
+#    password: ${NOTIFICATION_DB_PASSWORD:adedeji1127}
+#    driver-class-name: org.postgresql.Driver
+#    hikari:
+#      maximum-pool-size: 10
+#      minimum-idle: 2
+#      connection-timeout: 5000
+#
+#  jpa:
+#    hibernate:
+#      ddl-auto: validate
+#    open-in-view: false
+#    properties:
+#      hibernate:
+#        jdbc:
+#          time_zone: UTC
+#        format_sql: false
+#    show-sql: false
+#
+#  flyway:
+#    enabled: true
+#    locations: classpath:db/migration
+#    baseline-on-migrate: false
+#
+#  kafka:
+#    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+#    consumer:
+#      group-id: notification-service
+#      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+#      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+#      auto-offset-reset: earliest
+#      enable-auto-commit: false
+#      max-poll-records: 50
+#      properties:
+#        spring.json.trusted.packages: "com.votingapp.common.events"
+#    listener:
+#      ack-mode: manual_immediate
+#
+#  mail:
+#    host: ${BREVO_SMTP_HOST:smtp-relay.brevo.com}
+#    port: ${BREVO_SMTP_PORT:2525}
+#    username: ${BREVO_SMTP_USERNAME:}
+#    password: ${BREVO_SMTP_PASSWORD:}
+#
+#server:
+#  port: ${NOTIFICATION_PORT:8090}
+#  error:
+#    include-message: never
+#    include-stacktrace: never
+#    include-binding-errors: never
+#
+#management:
+#  endpoints:
+#    web:
+#      exposure:
+#        include: health,info
+#  endpoint:
+#    health:
+#      probes:
+#        enabled: true
+#
+#springdoc:
+#  api-docs:
+#    enabled: true
+#  swagger-ui:
+#    enabled: true
+#  server-url: http://localhost:8080
+#
+#app:
+#  email:
+#    # Selects the EmailProvider implementation.
+#    #   "smtp"    — real delivery via JavaMailSender + Brevo SMTP (production)
+#    #   "logging" — log-only fallback (dev, unit tests)
+#    #
+#    # IMPORTANT: "smtp" requires BREVO_SMTP_USERNAME and BREVO_SMTP_PASSWORD
+#    # to be set, and EMAIL_FROM to be a Brevo-verified sender. If either is
+#    # missing, startup fails with a clear message rather than silently
+#    # dropping email.
+#    provider: ${EMAIL_PROVIDER:smtp}
+#    from-address: ${EMAIL_FROM:}
+#    from-name: ${EMAIL_FROM_NAME:Nigerian Voting System (Demo)}
+#    reply-to: ${EMAIL_REPLY_TO:}
+#    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+#    support-address: ${EMAIL_SUPPORT_ADDRESS:}
+#    application-public-name: ${APP_PUBLIC_NAME:Nigerian Voting System (Demo)}
+#
+#logging:
+#  level:
+#    root: INFO
+#    com.votingapp: INFO
+#    org.apache.kafka: WARN
+#
+#---
+#spring:
+#  config:
+#    activate:
+#      on-profile: dev
+#
+#springdoc:
+#  api-docs:
+#    enabled: true
+#  swagger-ui:
+#    enabled: true
+#    path: /swagger-ui.html
+#
+#logging:
+#  level:
+#    com.votingapp: DEBUG
+
+
+
+# ============================================================
+# BASE CONFIG — profile-agnostic
+# ============================================================
 spring:
   application:
     name: notification-service
 
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+
   datasource:
-    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/notification}
-    username: ${NOTIFICATION_DB_USER:postgres}
-    password: ${NOTIFICATION_DB_PASSWORD:adedeji1127}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -49,7 +169,7 @@ spring:
     password: ${BREVO_SMTP_PASSWORD:}
 
 server:
-  port: ${NOTIFICATION_PORT:8090}
+  port: ${PORT:${NOTIFICATION_PORT:8090}}
   error:
     include-message: never
     include-stacktrace: never
@@ -70,18 +190,10 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
-  server-url: http://localhost:8080
+  server-url: ${GATEWAY_URL:http://localhost:8080}
 
 app:
   email:
-    # Selects the EmailProvider implementation.
-    #   "smtp"    — real delivery via JavaMailSender + Brevo SMTP (production)
-    #   "logging" — log-only fallback (dev, unit tests)
-    #
-    # IMPORTANT: "smtp" requires BREVO_SMTP_USERNAME and BREVO_SMTP_PASSWORD
-    # to be set, and EMAIL_FROM to be a Brevo-verified sender. If either is
-    # missing, startup fails with a clear message rather than silently
-    # dropping email.
     provider: ${EMAIL_PROVIDER:smtp}
     from-address: ${EMAIL_FROM:}
     from-name: ${EMAIL_FROM_NAME:Nigerian Voting System (Demo)}
@@ -96,11 +208,19 @@ logging:
     com.votingapp: INFO
     org.apache.kafka: WARN
 
+# ============================================================
+# LOCAL PROFILE — Docker Compose on your machine
+# ============================================================
 ---
 spring:
   config:
     activate:
-      on-profile: dev
+      on-profile: local
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/notification
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
 
 springdoc:
   api-docs:
@@ -109,6 +229,52 @@ springdoc:
     enabled: true
     path: /swagger-ui.html
 
+app:
+  email:
+    provider: ${EMAIL_PROVIDER:logging}
+
 logging:
   level:
     com.votingapp: DEBUG
+
+# ============================================================
+# PRODUCTION PROFILE — Render + Supabase
+# ============================================================
+---
+spring:
+  config:
+    activate:
+      on-profile: production
+
+  datasource:
+    url: ${SUPABASE_DB_URL}
+    username: ${SUPABASE_DB_USER}
+    password: ${SUPABASE_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 30000
+
+  flyway:
+    schemas: notification
+    default-schema: notification
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: notification
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+app:
+  email:
+    provider: smtp
+
+logging:
+  level:
+    root: WARN
+    com.votingapp: INFO

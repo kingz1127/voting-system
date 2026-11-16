@@ -98,6 +98,7 @@ export function AdminLayout() {
         {
           title: 'Voter Accreditation',
           items: [
+            { label: 'Registered Citizens', to: '/support/identities', icon: '🪪' },
             {
               label: 'Voter Review Queue',
               to: '/support/pending',

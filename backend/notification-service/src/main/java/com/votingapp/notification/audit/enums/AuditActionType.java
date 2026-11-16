@@ -1,0 +1,12 @@
+package com.votingapp.notification.audit.enums;
+
+public enum AuditActionType {
+    ADMIN_ASSIGNED,
+    CANDIDATE_APPROVED,
+    ELECTION_FORCE_CLOSED,
+    VOTER_VERIFIED,
+    VOTER_REJECTED,
+    RECOVERY_REQUESTED,
+    LOGIN_DEVICE_CHANGED,
+    IDENTITY_DUPLICATE_FLAGGED
+}

@@ -55,6 +55,15 @@ management:
       probes:
         enabled: true
 
+
+app:
+  internal:
+    service-token: ${IDENTITY_SERVICE_TOKEN:votingapp-internal-secret-token}
+  identity:
+    email-verification:
+      otp-ttl: PT15M
+      dev-log-otp: true
+
 springdoc:
   api-docs:
     enabled: true

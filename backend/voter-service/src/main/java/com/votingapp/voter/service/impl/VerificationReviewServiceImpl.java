@@ -2,6 +2,7 @@ package com.votingapp.voter.service.impl;
 
 import com.votingapp.common.constants.KafkaTopics;
 import com.votingapp.common.events.NotificationRequestedEvent;
+import com.votingapp.voter.config.IdentityServiceProperties;
 import com.votingapp.voter.entity.VoterProfile;
 import com.votingapp.voter.enums.VerificationStatus;
 import com.votingapp.voter.repository.VoterProfileRepository;
@@ -13,9 +14,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.reactive.function.client.WebClient;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
@@ -30,14 +33,20 @@ public class VerificationReviewServiceImpl implements VerificationReviewService 
     private final VoterProfileRepository repository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final Clock clock;
+    private final WebClient webClient;
+    private final IdentityServiceProperties identityProps;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public VerificationReviewServiceImpl(VoterProfileRepository repository,
                                          KafkaTemplate<String, Object> kafkaTemplate,
-                                         Clock clock) {
+                                         Clock clock,
+                                         WebClient.Builder webClientBuilder,
+                                         IdentityServiceProperties identityProps) {
         this.repository = repository;
         this.kafkaTemplate = kafkaTemplate;
         this.clock = clock;
+        this.webClient = webClientBuilder.build();
+        this.identityProps = identityProps;
     }
 
     @Override
@@ -53,17 +62,26 @@ public class VerificationReviewServiceImpl implements VerificationReviewService 
         VoterProfile profile = load(profileId);
         Instant now = Instant.now(clock);
 
-        // 1. Generate unique official Voter ID: VTR-YEAR-8CHARS
         String voterId = generateVoterId(LocalDate.now(clock).getYear());
-
-        // 2. Set Status = APPROVED and assign the permanent Voter ID
         profile.approve(adminId, voterId, now);
         VoterProfile saved = repository.saveAndFlush(profile);
         log.info("Voter approved: profileId={} assignedVoterId={} adminId={}", profileId, voterId, adminId);
 
-        // 3. Dispatch Notification Event so notification-service sends email ONLY now
-        publishVoterIdIssuedNotification(saved, now);
+        // Sync the new Voter ID to auth-service so citizen can log in with it
+        try {
+            webClient.post()
+                    .uri(identityProps.baseUrl() + "/internal/assign-voter-id?appIdentityNumber="
+                            + saved.getAppIdentityNumber() + "&voterId=" + voterId)
+                    .header("X-Service-Token", identityProps.serviceToken())
+                    .retrieve()
+                    .toBodilessEntity()
+                    .block(Duration.ofSeconds(5));
+            log.info("Synced voterId={} to auth-service for AIN={}", voterId, saved.getAppIdentityNumber());
+        } catch (Exception e) {
+            log.warn("Failed to sync voter ID to auth-service: {}", e.getMessage());
+        }
 
+        publishVoterIdIssuedNotification(saved, now);
         return saved;
     }
 
@@ -79,10 +97,13 @@ public class VerificationReviewServiceImpl implements VerificationReviewService 
     }
 
     private void publishVoterIdIssuedNotification(VoterProfile voter, Instant now) {
-        // The voter notification is keyed by userId, delivered to their account identifier
+        String recipientEmail = (voter.getEmail() != null && !voter.getEmail().isBlank())
+                ? voter.getEmail()
+                : voter.getUserId().toString();
+
         NotificationRequestedEvent event = new NotificationRequestedEvent(
                 UUID.randomUUID(),
-                voter.getUserId().toString(), // notification consumer or gateway resolves recipient email
+                recipientEmail,
                 "VOTER_ID_ISSUED",
                 "EMAIL",
                 Map.of(
@@ -94,7 +115,7 @@ public class VerificationReviewServiceImpl implements VerificationReviewService 
 
         try {
             kafkaTemplate.send(KafkaTopics.NOTIFICATION_REQUESTED, voter.getId().toString(), event);
-            log.info("VOTER_ID_ISSUED notification published to Kafka for voterId={}", voter.getVoterId());
+            log.info("VOTER_ID_ISSUED notification published to Kafka for voterId={} recipient={}", voter.getVoterId(), recipientEmail);
         } catch (Exception e) {
             log.error("Failed to publish VOTER_ID_ISSUED for voterId={}: {}", voter.getVoterId(), e.getMessage());
         }

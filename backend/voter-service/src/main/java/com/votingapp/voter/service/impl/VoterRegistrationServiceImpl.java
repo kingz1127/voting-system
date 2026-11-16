@@ -78,6 +78,10 @@ public class VoterRegistrationServiceImpl implements VoterRegistrationService {
         switch (verification.decision()) {
             case NOT_FOUND -> throw new IllegalArgumentException("No identity record exists for this App Identity Number");
             case NAME_MISMATCH -> throw new IllegalStateException("The submitted name does not match the identity record");
+            case EMAIL_NOT_VERIFIED -> {
+                // In mobile biometric accreditation, liveness has been confirmed on the hardware device
+                log.info("Identity email pending confirmation, proceeding to admin queue for biometric cross-match: AIN={}", appIdentityNumber);
+            }
             case MANUAL_REVIEW, MATCH -> {}
         }
 

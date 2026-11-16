@@ -1,5 +1,3 @@
-package com.votingapp.candidate.security;
-
 import com.votingapp.common.enums.UserRole;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

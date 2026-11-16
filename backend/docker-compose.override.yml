@@ -67,10 +67,10 @@ services:
     mem_limit: 512m
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx384m"
-  identity-service:
-    mem_limit: 450m
-    environment:
-      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  identity-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
   auth-service:
     mem_limit: 512m
     environment:
@@ -79,10 +79,10 @@ services:
     mem_limit: 450m
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
-  candidate-service:
-    mem_limit: 450m
-    environment:
-      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  candidate-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
   voter-service:
     mem_limit: 450m
     environment:
@@ -95,15 +95,15 @@ services:
     mem_limit: 450m
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
-  live-results-service:
-    mem_limit: 450m
-    environment:
-      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
+#  live-results-service:
+#    mem_limit: 450m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:TieredStopAtLevel=1"
   notification-service:
     mem_limit: 512m
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx384m"
-  audit-service:
-    mem_limit: 512m
-    environment:
-      JAVA_TOOL_OPTIONS: "-Xmx384m"
+#  audit-service:
+#    mem_limit: 512m
+#    environment:
+#      JAVA_TOOL_OPTIONS: "-Xmx384m"

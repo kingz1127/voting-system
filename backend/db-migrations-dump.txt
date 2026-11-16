@@ -3,7 +3,7 @@
 === C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\auth-service\src\main\resources\db\migration\V2__create_admin_assignment.sql ===
 === C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\ballot-service\src\main\resources\db\migration\V1__create_votes_and_ballot_status.sql ===
 === C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\ballot-service\src\main\resources\db\migration\V2__drop_candidate_id_from_votes.sql ===
-=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\candidate-service\src\main\resources\db\migration\V1__create_candidate_table.sql ===
+=== C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\candidate-service\src\main\resources\db\migration\V3__create_candidate_table.sql ===
 === C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\election-service\src\main\resources\db\migration\V1__create_election_tables.sql ===
 === C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\election-service\src\main\resources\db\migration\V2__add_closure_tracking.sql ===
 === C:\Users\USER\IdeaProjects\nigerian-voting-system\backend\identity-service\src\main\resources\db\migration\V1__create_identity_registration.sql ===

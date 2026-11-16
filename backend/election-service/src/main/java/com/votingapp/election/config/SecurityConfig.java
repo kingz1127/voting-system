@@ -13,28 +13,11 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
 
-/**
- * Security configuration for election-service.
- *
- * Authentication: derived from X-User-Id and X-User-Role headers set by the
- * API Gateway. No JWT parsing here.
- *
- * Endpoint rules (finalized in 4.3b when controllers exist):
- *   - /actuator/health, /actuator/info, /v3/api-docs/**, /swagger-ui/** → public
- *   - POST /elections, POST /elections/{id}/force-close → SUPER_ADMIN only
- *   - POST /offices → SUPER_ADMIN only
- *   - POST /parties → SUPER_ADMIN only
- *   - GET /elections, GET /offices, GET /parties → authenticated
- *   - everything else → authenticated
- *
- * Rule application is deferred to 4.3b; this file uses a permissive default
- * so that the current 17 tests (which do not exercise endpoints) still pass.
- * 4.3b replaces anyRequest().permitAll() with the real rules.
- */
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
@@ -57,23 +40,26 @@ public class SecurityConfig {
                         // Public
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
+
+                        // Candidate approve/reject — SUPER_ADMIN only
+                        .requestMatchers(HttpMethod.POST, "/candidates/*/approve").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/candidates/*/reject").hasRole("SUPER_ADMIN")
+
+                        // Candidate registration & uploads
+                        .requestMatchers(HttpMethod.POST, "/candidates").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/uploads/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
                         // Election cycle write operations — SUPER_ADMIN only
                         .requestMatchers(HttpMethod.POST, "/elections").hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/elections/*/force-close").hasRole("SUPER_ADMIN")
-
-                        // Party write operations — SUPER_ADMIN only
                         .requestMatchers(HttpMethod.POST, "/parties").hasRole("SUPER_ADMIN")
-
-                        // Office write operations — SUPER_ADMIN only
                         .requestMatchers(HttpMethod.POST, "/offices").hasRole("SUPER_ADMIN")
 
-                        // Read operations require authentication (any role).
-                        // Precise role checks are deferred to gateway-level filtering;
-                        // election-service trusts authenticated callers.
-                        .requestMatchers(HttpMethod.GET, "/elections/**", "/offices/**", "/parties/**").authenticated()
+                        // Read operations require authentication
+                        .requestMatchers(HttpMethod.GET, "/elections/**", "/offices/**", "/parties/**", "/candidates/**").authenticated()
 
-                        // Everything else requires authentication
+                        // Everything else requires authentication (called only once)
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

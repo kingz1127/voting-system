@@ -36,16 +36,16 @@
 
     <modules>
         <module>votingapp-common</module>
-        <module>identity-service</module>
+<!--        <module>identity-service</module>-->
         <module>auth-service</module>
         <module>election-service</module>
-        <module>candidate-service</module>
+<!--        <module>candidate-service</module>-->
         <module>voter-service</module>
         <module>ballot-service</module>
         <module>tally-service</module>
-        <module>live-results-service</module>
+<!--        <module>live-results-service</module>-->
         <module>notification-service</module>
-        <module>audit-service</module>
+<!--        <module>audit-service</module>-->
         <module>api-gateway</module>
     </modules>
 

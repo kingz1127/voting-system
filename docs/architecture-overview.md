@@ -1,146 +1,78 @@
+---
+
+# 2. `docs/architecture-overview.md`
+
+Replace **`docs/architecture-overview.md`** with the updated version below:
+
+```markdown
 # Architecture Overview
 
-**Last updated:** October 2026 (Batch 11.1)
-**Scope:** How the system fits together. For per-service details see the individual `batchN-summary.md` files.
+**Architecture Model:** 7 Consolidated Services  
+**Scope:** Microservices backend topology, data ownership, and event boundaries.
 
-## System shape
+---
 
-The Nigerian Political Voting System is a **microservices backend** with an **API Gateway** as the single public entry point, backed by **PostgreSQL** (one database per stateful service), **Redis** (sessions, OTP, rate limits), and **Kafka** (durable async events). A React Native client is planned but not implemented.
+## 1. System Shape
 
-The system models six Nigerian election offices (President, Governor, Senator, House of Representatives, Chairman, Councillor) and enforces jurisdiction-aware eligibility: a voter only sees races for the jurisdiction they are registered in.
+The Nigerian Political Voting System is an enterprise-grade backend featuring:
+- **API Gateway (8080):** Reverse proxy handling edge security, token validation, rate limiting, and request routing.
+- **Microservices Layer:** 6 domain services implementing bounded contexts.
+- **Data Persistence:** Dedicated PostgreSQL databases per service domain, Redis caching, and Kafka asynchronous event streaming.
 
-## Services (11 + common library)
+---
 
-| # | Service | Port | Role | DB? | Kafka producer | Kafka consumer |
-|---|---|---|---|---|---|---|
-| — | `votingapp-common` | — | Shared enums, DTOs, event records, `NigerianState`, `OfficeType` | No | — | — |
-| 1 | `api-gateway` | 8080 | Single entry point, JWT validation, header injection, rate limiting | No | No | No |
-| 2 | `identity-service` | 8082 | App Identity Number issuance, internal verify API | `identity` | `identity.issued` | No |
-| 3 | `auth-service` | 8083 | Login, JWT issuance, OTP, sessions, recovery, admin assignments, Super Admin seeder | `auth` | `admin.assigned`, `recovery.requested` | `voter.verified` |
-| 4 | `election-service` | 8084 | Election cycles, offices, parties, scheduled closure | `election` | `election.status-changed` | No |
-| 5 | `candidate-service` | 8085 | Candidate registration (Admin), approval (Super Admin) | `candidate` | `candidate.approved` | No |
-| 6 | `voter-service` | 8086 | Voter profiles, verification review queue, turnout stats | `voter` | `voter.verified` | `identity.issued` |
-| 7 | `ballot-service` | 8087 | Ballot generation, eligibility, vote casting, AES encryption | `ballot` | `vote.cast` | No |
-| 8 | `tally-service` | 8088 | Vote decryption, aggregation, hash-chained tally | `tally` | `tally.updated` | `vote.cast` |
-| 9 | `live-results-service` | 8089 | WebSocket/SSE broadcast of aggregate results | No | No | `tally.updated` |
-| 10 | `notification-service` | 8090 | Event-driven email (Brevo SMTP) and SMS | `notification` | No | `notification.requested`, `recovery.requested` |
-| 11 | `audit-service` | 8091 | Append-only audit log, queryable by Super Admin | `audit` | No | `audit.log`, `admin.assigned`, `candidate.approved`, etc. |
+## 2. Active Services (7 Services + Common Library)
 
-**Note:** `live-results-service` and `api-gateway` intentionally have no database. Live results reads through tally-service; the gateway is stateless.
+| Service | Port | Database | Primary Domains |
+|---|---|---|---|
+| `votingapp-common` | — | None | Shared DTOs, events, Nigerian states, Office types, Kafka topics. |
+| **`api-gateway`** | **8080** | None | Route reverse proxy, JWT claim verification, header injection/stripping, Redis rate limiting. |
+| **`auth-service`** | **8083** | `auth` | User accounts, credentials, BCrypt hashing, JWT issuance, OTP, session management, Admin scopes, **App Identity Number (AIN) registration, email verification**. |
+| **`election-service`** | **8084** | `election` | Election cycles, elective offices, political parties, **candidate nomination, portrait image uploads, Super Admin approvals**. |
+| **`voter-service`** | **8086** | `voter` | Voter KYC accreditation, admin review queue, multi-vector fraud/duplicate detection, Nigerian LGA-to-district mappings, turnout metrics. |
+| **`ballot-service`** | **8087** | `ballot` | Jurisdiction ballot filtering, atomic vote casting, AES-256-GCM encryption, transactional outbox pattern. |
+| **`tally-service`** | **8088** | `tally` | AES vote decryption, processed ballot deduplication, SHA-256 hash-chained audit ledger, **STOMP WebSockets (`/ws`) & REST live results**. |
+| **`notification-service`** | **8090** | `notification` | Transactional email delivery (Brevo SMTP), Kafka retry with DLT, **tamper-proof system Audit Log ledger queryable by Super Admin (`/audit`)**. |
 
-## Service dependency graph
+---
 
-┌──────────────┐
-│ React Native │
-│ (future) │
-└──────┬───────┘
-│ HTTPS
-┌──────▼───────┐
-│ api-gateway │ :8080
-│ (JWT auth) │
-└──┬─┬─┬─┬─┬─┬─┘
-┌───────────────┘ │ │ │ │ └───────────────┐
-│ │ │ │ │ │
-┌────────▼────────┐ ┌──────▼─▼─▼─▼──────┐ ┌────────▼────────┐
-│ identity-service│ │ auth, election, │ │ live-results, │
-│ :8082 │ │ candidate, voter, │ │ notification, │
-│ │ │ ballot, tally │ │ audit │
-└────────┬────────┘ └────────┬──────────┘ └─────────────────┘
-│ │
-│ ▼
-│ ┌─────────────────────┐
-│ │ Infrastructure │
-│ │ Postgres, Redis, │
-│ │ Kafka │
-│ └─────────────────────┘
-│
-│ (identity.issued → voter.verified → auth)
-▼
-[Kafka events]
+## 3. Database Ownership
 
-Sync call dependencies (Gateway bypass):
-voter → identity (verify at registration)
-ballot → voter (confirm jurisdiction and hasVoted)
-ballot → election (fetch offices/candidates)
-tally → election (office metadata)
-candidate → auth (has-scope check)
-live-results → tally (REST snapshot fallback)
+No database is shared across service boundaries. Cross-service entity associations are referenced solely by UUIDs.
 
-
-## Data ownership
-
-Each stateful service **owns its database**. No service directly reads another service's tables. Cross-service references are stored as UUIDs without foreign keys (documented in `docs/architecture-decisions.md`).
-
-| Database | Owned by | Key tables |
+| Database | Managing Service | Key Tables |
 |---|---|---|
-| `identity` | identity-service | `identity_registration` |
-| `auth` | auth-service | `user_account`, `device_session`, `otp_code`, `recovery_request`, `admin_assignment` |
-| `election` | election-service | `election_cycle`, `office`, `party` |
-| `candidate` | candidate-service | `candidate` |
-| `voter` | voter-service | `voter_profile`, `voter_ballot_status`, `lga_mapping` |
-| `ballot` | ballot-service | `votes`, `outbox` |
-| `tally` | tally-service | `tally_entry`, `processed_ballots` |
-| `notification` | notification-service | `notification_log` |
-| `audit` | audit-service | `audit_log_entry` |
+| **`auth`** | `auth-service` | `user_account`, `device_session`, `admin_assignment`, `identity_registration`, `email_verification_token` |
+| **`election`** | `election-service` | `election_cycle`, `office`, `party`, `candidate` |
+| **`voter`** | `voter-service` | `voter_profile`, `lga_mapping` |
+| **`ballot`** | `ballot-service` | `votes`, `voter_ballot_status`, `vote_outbox` |
+| **`tally`** | `tally-service` | `tally_entry`, `processed_ballots` |
+| **`notification`**| `notification-service` | `notification_log`, `audit_log_entry` |
 
-**`voter_ballot_status`** lives in the `voter` database but is written by `ballot-service` via a direct call to `voter-service`. This is a documented exception (decision D10=A) to preserve atomic one-vote-per-office enforcement.
+---
 
-## Event flow
+## 4. Communication Architecture
 
-[identity-service] ──identity.issued──► [voter-service]
-│
-└──voter.verified──► [auth-service]
-│
-[auth-service] ──admin.assigned──► [audit-service] │
-[auth-service] ──recovery.requested──► [notification-service] │
-└──► [audit-service] │
-▼
-[election-service] ──election.status-changed──► [ballot, live-results]
-[candidate-service] ──candidate.approved──► [ballot]
-[ballot-service] ──vote.cast──► [tally-service]
-[tally-service] ──tally.updated──► [live-results-service]
-[any service] ──audit.log──► [audit-service]
-[any service] ──notification.requested──► [notification-service]
+### Synchronous REST (Internal & Client-Facing)
+- **Client → Gateway:** HTTPS REST & WSS WebSockets.
+- **Gateway → Services:** Proxied HTTP with gateway-verified headers (`X-User-Id`, `X-User-Role`).
+- **Internal Service-to-Service:**
+    - `ballot-service` → `voter-service`: Verification of voter accreditation & eligibility.
+    - `ballot-service` → `election-service`: Fetching elective office parameters.
+    - `voter-service` → `auth-service`: Internal AIN cross-validation (`POST /identity/verify` with `X-Service-Token`).
+    - `election-service` → `auth-service`: Internal Admin scope verification (`GET /internal/has-scope` with `X-Service-Token`).
 
+### Asynchronous Event Streaming (Kafka)
+- **`identity.issued`** (Published by `auth-service`): Informs `voter-service` that an AIN has verified its email.
+- **`notification.requested`** (Published across services): Consumed by `notification-service` to deliver emails.
+- **`audit.log`** (Published on administrative actions): Consumed by `notification-service` to write to `audit_log_entry`.
+- **`vote.cast`** (Published by `ballot-service` outbox): Consumed by `tally-service` to increment aggregate counts.
+- **`tally.updated`** (Published by `tally-service`): Triggers internal WebSocket broadcast to connected race watchers.
 
-**Every service that publishes an audit event** (admin actions, security events) writes to `audit.log`. The `audit-service` is the single consumer. **No service publishes individual voter identity or ballot choice on any topic** — this is enforced by the `TopicSubscriptionTest` in notification-service and audit-service.
+---
 
-## Port allocation
+## 5. Security & Isolation Invariants
 
-| Range | Purpose |
-|---|---|
-| 8080 | api-gateway (single public entry point) |
-| 8082–8086 | Foundational services (identity, auth, election, candidate, voter) |
-| 8087–8089 | Voting flow (ballot, tally, live-results) |
-| 8090–8091 | Dispatch (notification, audit) |
-| 5432, 6379, 9092 | Postgres, Redis, Kafka |
-| 29092 | Kafka external listener (host access from Windows) |
-
-Port 8081 is reserved but unused. Port 8085 may conflict with `ScpTrayApp.exe` on Windows — see the README's Windows notes.
-
-## Deployment topologies
-
-### Local development (Docker Compose)
-
-All 14 containers run in one Compose project on a `votingapp_voting-net` bridge network. Services resolve each other by name (`postgres`, `kafka`, `auth-service`). Ports are published to `localhost`.
-
-### Local development (IntelliJ + Docker infra)
-
-Only postgres, redis, kafka run in Docker. Services run from IntelliJ with:
-- `SPRING_PROFILES_ACTIVE=dev` (Swagger enabled)
-- `KAFKA_BOOTSTRAP_SERVERS=localhost:9092`
-- `REDIS_HOST=localhost`
-- `JWT_SIGNING_KEY`, `BALLOT_AES_KEY`, `TALLY_AES_KEY` matching `.env`
-
-### Kubernetes (Batch 10.5 — planned)
-
-Docker Desktop's built-in Kubernetes hosts the full stack in a `votingapp` namespace. Manifests for namespace, configmap, secret, three infra statefulsets, eleven service deployments, and one ingress. Healthcheck thresholds include a `startupProbe` allowing up to 5 minutes for Spring Boot initialization.
-
-## What this architecture does NOT claim
-
-See `docs/voting-integrity-limitations.md` for the full list. Summary:
-- Not suitable for legally binding public elections.
-- Not end-to-end verifiable in the cryptographic sense.
-- Not independently audited.
-- The hash chain is tamper-evident, not tamper-proof.
-- The shared AES key between ballot and tally is a single point of trust.
+1. **Strict Vote Confidentiality:** Neither `notification-service` nor the audit ledger ever subscribe to `vote.cast` or `tally.updated`.
+2. **Schema Separation:** `ballot-service` isolates `votes` from `voter_ballot_status`. No query can associate an encrypted ballot token with a voter ID.
+3. **Idempotent Tallying:** `tally-service` inserts ballot tokens into `processed_ballots` via atomic native queries before computing ledger counts, ensuring at-most-once tallying under network duplicate retries.

@@ -11,6 +11,7 @@ public record VoterProfileResponse(
         String appIdentityNumber,
         String voterId,
         String fullName,
+        String dateOfBirth,
         NigerianState registeredState,
         String registeredLga,
         String registeredWard,

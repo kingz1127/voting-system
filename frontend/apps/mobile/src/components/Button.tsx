@@ -25,12 +25,12 @@ interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
 }
 
 const bg: Record<Variant, string> = {
-  primary: colors.primary,
+  primary: colors.primaryContainer,   // #008751 — matches ActionButton + sample HTML
   secondary: colors.surface,
   danger: colors.danger,
 };
 const fg: Record<Variant, string> = {
-  primary: colors.textOnPrimary,
+  primary: colors.textOnContainer,    // #FDFFF9 — white
   secondary: colors.text,
   danger: colors.textOnPrimary,
 };

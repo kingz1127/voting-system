@@ -1,5 +1,3 @@
-package com.votingapp.candidate.exception;
-
 import com.votingapp.common.dto.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;

@@ -1,7 +1,5 @@
-package com.votingapp.candidate.client;
-
-import com.votingapp.candidate.client.impl.AuthServiceClientImpl;
-import com.votingapp.candidate.config.AuthServiceProperties;
+import com.votingapp.election.candidate.client.impl.AuthServiceClientImpl;
+import com.votingapp.election.candidate.config.AuthServiceProperties;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;

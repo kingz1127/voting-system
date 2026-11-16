@@ -17,6 +17,7 @@ import { TallyVerificationPage } from './pages/TallyVerificationPage';
 import { SupportDashboardPage } from './pages/support/SupportDashboardPage';
 import { PendingReviewPage } from './pages/support/PendingReviewPage';
 import { ReviewDecisionPage } from './pages/support/ReviewDecisionPage';
+import { RegisteredIdentitiesPage } from './pages/support/RegisteredIdentitiesPage';
 
 // Admin / Super Admin Pages
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
@@ -99,6 +100,7 @@ export function App() {
         >
           {/* Dedicated Support Workspace */}
           <Route path="/support/dashboard" element={<SupportDashboardPage />} />
+          <Route path="/support/identities" element={<RegisteredIdentitiesPage />} />
           <Route path="/support/pending" element={<PendingReviewPage />} />
           <Route path="/support/review/:id" element={<ReviewDecisionPage />} />
 

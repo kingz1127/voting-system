@@ -26,6 +26,8 @@ public final class PublicPaths {
             "/actuator/health/**",
             "/actuator/info",
             "/identity/register",
+            "/identity/verify-email",
+            "/auth/otp/resend",
             "/auth/login",
             "/auth/refresh",
             "/auth/otp/verify",
@@ -46,7 +48,8 @@ public final class PublicPaths {
             "/live-results/",
             "/swagger-ui/",
             "/webjars/",
-            "/uploads/candidate-photos/"
+            "/uploads/candidate-photos/",
+            "/voters/register"
             // The per-service proxied docs (/identity-service/v3/api-docs,
             // /audit-service/v3/api-docs, etc.) are matched by suffix in
             // isPublic() below.
@@ -73,6 +76,11 @@ public final class PublicPaths {
         // /audit-service/v3/api-docs, etc. Matched by suffix so we
         // don't have to enumerate every service.
         if (path.endsWith("/v3/api-docs")) {
+            return true;
+        }
+        // POST /identity/{id}/resend-verification (public, anti-enumeration
+        // response). The id segment varies, so match by shape.
+        if (path.startsWith("/identity/") && path.endsWith("/resend-verification")) {
             return true;
         }
         return false;

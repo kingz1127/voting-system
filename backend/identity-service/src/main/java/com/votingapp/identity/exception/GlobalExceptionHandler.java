@@ -35,13 +35,23 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+//    @ExceptionHandler(IllegalArgumentException.class)
+//    public ResponseEntity<ApiErrorResponse> handleIllegalArgument(
+//            IllegalArgumentException ex, HttpServletRequest req) {
+//        log.info("Domain validation error: {} path={}",
+//                ex.getMessage(), req.getRequestURI());
+//        return build(HttpStatus.BAD_REQUEST, "Invalid request",
+//                "The request is invalid", req, Map.of());
+//    }
+
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalArgument(
             IllegalArgumentException ex, HttpServletRequest req) {
         log.info("Domain validation error: {} path={}",
                 ex.getMessage(), req.getRequestURI());
         return build(HttpStatus.BAD_REQUEST, "Invalid request",
-                "The request is invalid", req, Map.of());
+                ex.getMessage(), req, Map.of());
     }
 
     @ExceptionHandler(IllegalStateException.class)

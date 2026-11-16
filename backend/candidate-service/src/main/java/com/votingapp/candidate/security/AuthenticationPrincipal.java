@@ -1,5 +1,3 @@
-package com.votingapp.candidate.security;
-
 import com.votingapp.common.enums.UserRole;
 
 import java.util.UUID;

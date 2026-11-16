@@ -1,238 +1,274 @@
-import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Text,
-  View,
-  Pressable,
-} from 'react-native';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import React, { useEffect, useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
+import Animated, { FadeInRight, useReducedMotion } from 'react-native-reanimated';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Button } from '../../components/Button';
-import { TextInput } from '../../components/TextInput';
-import { Disclaimer } from '../../components/Disclaimer';
-import { LivenessSensorView, type LivenessChallenge } from '../../components/LivenessSensorView';
-import { colors, radius, spacing, typography } from '../../theme';
-import { config } from '../../constants/config';
-import { secureStorage } from '../../services/secureStorage';
+import { normalizeApiError } from '../../api/client';
+import { registrationApi } from '../../api/registrationApi';
+import { registrationStore, type PendingRegistration } from '../../services/secureStorage';
+import type { NigerianState } from '../../constants/nigeria';
+import { AuthScaffold, GlassCard, Notice } from '../../components/AuthScaffold';
+import { ActionButton } from '../../components/ActionButton';
+import { Icon } from '../../components/Icon';
+import { colors } from '../../theme';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
+import { EMPTY_FORM, FIELD_STEP, STEP_LABELS, residenceState, validateStep, type Errors, type RegisterForm } from './register/form';
+import { IdentityStep } from './register/IdentityStep';
+import { LocationStep } from './register/LocationStep';
+import { FaceStep } from './register/FaceStep';
+import { ReviewStep } from './register/ReviewStep';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'VoterRegister'>;
 
+const TITLES = [
+  { title: 'Create your civic identity', subtitle: 'Your details must match your official records.', icon: 'badge' },
+  { title: 'Where do you vote?', subtitle: 'This places you in the right polling jurisdiction.', icon: 'location_on' },
+  { title: 'Face check', subtitle: 'A quick live check confirms you are a real person.', icon: 'face' },
+  { title: 'Review and submit', subtitle: 'Check everything before you send your application.', icon: 'fact_check' },
+];
+
 export function VoterRegisterScreen({ navigation }: Props) {
   const reduce = useReducedMotion();
+  const [loaded, setLoaded] = useState(false);
+  const [pending, setPending] = useState<PendingRegistration | null>(null);
+  const [step, setStep] = useState(0);
+  const [form, setForm] = useState<RegisterForm>(EMPTY_FORM);
+  const [errors, setErrors] = useState<Errors>({});
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const [fullName, setFullName] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [stateOfResidence, setStateOfResidence] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  useEffect(() => {
+    registrationStore
+      .get()
+      .then((p) => {
+        if (p?.stage === 'VERIFY_EMAIL') {
+          navigation.replace('VerifyEmail');
+          return;
+        }
+        setPending(p);
+        setLoaded(true);
+      })
+      .catch(() => setLoaded(true));
+  }, [navigation]);
 
-  // Interactive Liveness State
-  const [livenessActive, setLivenessActive] = useState(false);
-  const [livenessChallenge, setLivenessChallenge] = useState<LivenessChallenge>('FRAME_FACE');
-  const [livenessVerified, setLivenessVerified] = useState(false);
-
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successAIN, setSuccessAIN] = useState<string | null>(null);
-
-  function startLivenessTest() {
-    setError(null);
-    setLivenessActive(true);
-    setLivenessChallenge('FRAME_FACE');
-
-    // Progressive interactive challenge sequence
-    setTimeout(() => {
-      setLivenessChallenge('BLINK');
-      setTimeout(() => {
-        setLivenessChallenge('STABILIZE');
-        setTimeout(() => {
-          setLivenessChallenge('SUCCESS');
-          setTimeout(() => {
-            setLivenessVerified(true);
-            setLivenessActive(false);
-          }, 900);
-        }, 1800);
-      }, 2000);
-    }, 1800);
+  function update(patch: Partial<RegisterForm>) {
+    setForm((f) => ({ ...f, ...patch }));
+    // clear errors for the fields being edited
+    setErrors((e) => {
+      const next = { ...e };
+      for (const k of Object.keys(patch)) delete next[k];
+      if ('password' in patch || 'confirm' in patch) {
+        delete next.password;
+        delete next.confirm;
+      }
+      return next;
+    });
   }
 
-  async function onSubmit() {
-    setError(null);
-    if (!fullName.trim() || !dateOfBirth.trim() || !stateOfResidence.trim() || !email.trim()) {
-      setError('All legal particulars are required.');
-      return;
-    }
-    if (!livenessVerified) {
-      setError('You must complete the 3D interactive facial liveness test.');
-      return;
-    }
+  function back() {
+    if (busy) return;
+    if (step > 0) setStep(step - 1);
+    else navigation.goBack();
+  }
 
-    setSubmitting(true);
+  function next() {
+    const e = validateStep(step, form);
+    setErrors(e);
+    if (Object.keys(e).length === 0) {
+      setFormError(null);
+      setStep(step + 1);
+    }
+  }
+
+  /** Voter profile step. 409 = already submitted (e.g. an earlier attempt timed out): continue. */
+  async function submitVoter(p: PendingRegistration) {
     try {
-      await secureStorage.getOrCreateDeviceId();
-      const generatedAIN = `AIN-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-      setSuccessAIN(generatedAIN);
-    } catch {
-      setError('Failed to bind biometric identity. Please try again.');
+      await registrationApi.registerVoter({
+        appIdentityNumber: p.appIdentityNumber,
+        fullName: p.fullName,
+        registeredState: p.registeredState as NigerianState,
+        registeredLga: p.registeredLga,
+        registeredWard: p.registeredWard,
+        selfieRef: p.selfieRef,
+        email: p.email,
+        dateOfBirth: p.dateOfBirth,
+      });
+    } catch (err) {
+      if (normalizeApiError(err).status !== 409) throw err;
+    }
+    await registrationStore.set({ ...p, stage: 'VERIFY_EMAIL' });
+    navigation.replace('VerifyEmail');
+  }
+
+  async function retryVoter() {
+    if (!pending || busy) return;
+    setBusy(true);
+    setFormError(null);
+    try {
+      await submitVoter(pending);
+    } catch (err) {
+      setFormError(normalizeApiError(err).message);
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   }
+
+  async function submit() {
+    if (busy) return;
+    const state = residenceState(form);
+    if (!form.stateOfOrigin || !state) return;
+    setBusy(true);
+    setFormError(null);
+
+    let p: PendingRegistration;
+    try {
+      const res = await registrationApi.registerIdentity({
+        fullName: form.fullName.trim(),
+        dateOfBirth: form.dateOfBirth,
+        stateOfOrigin: form.stateOfOrigin,
+        lgaOfOrigin: form.lgaOfOrigin.trim(),
+        stateOfResidence: state,
+        email: form.email.trim().toLowerCase(),
+        selfieRef: form.selfieRef,
+        password: form.password,
+      });
+      p = {
+        identityId: res.id,
+        appIdentityNumber: res.appIdentityNumber,
+        email: form.email.trim().toLowerCase(),
+        fullName: form.fullName.trim(),
+        selfieRef: form.selfieRef,
+        registeredState: state,
+        registeredLga: form.registeredLga.trim(),
+        registeredWard: form.registeredWard.trim(),
+        dateOfBirth: form.dateOfBirth,
+        stage: 'VOTER',
+      };
+      await registrationStore.set(p);
+    } catch (err) {
+      const n = normalizeApiError(err);
+      if (n.status === 400 && n.fieldErrors) {
+        const fe: Errors = {};
+        let first = 99;
+        for (const [k, v] of Object.entries(n.fieldErrors)) {
+          if (k in FIELD_STEP) {
+            fe[k === 'registeredState' ? 'stateOfResidence' : k] = v;
+            first = Math.min(first, FIELD_STEP[k]);
+          }
+        }
+        if (first !== 99) {
+          setErrors(fe);
+          setStep(first);
+        }
+      }
+      setFormError(
+        n.status === 0
+          ? 'No response from the server. If you already received an email code, use "I already have a code" below.'
+          : n.message,
+      );
+      setBusy(false);
+      return;
+    }
+
+    try {
+      await submitVoter(p);
+    } catch (err) {
+      setPending(p);
+      setFormError(
+        `Your identity ${p.appIdentityNumber} was created, but sending your voter application failed: ${normalizeApiError(err).message}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function discard() {
+    Alert.alert(
+      'Discard this registration?',
+      'Your email is already registered, so you would need to use a different email to start again.',
+      [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: async () => {
+            await registrationStore.clear();
+            setPending(null);
+            setFormError(null);
+          },
+        },
+      ],
+    );
+  }
+
+  const footer = (
+    <View style={{ alignItems: 'center', gap: 2 }}>
+      <Pressable onPress={() => navigation.navigate('VerifyEmail')} style={{ minHeight: 40, justifyContent: 'center' }} accessibilityRole="button">
+        <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600' }}>I already have a code</Text>
+      </Pressable>
+      <Pressable onPress={() => navigation.navigate('VoterLogin')} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityRole="button">
+        <Text style={{ color: colors.textMuted, fontSize: 13 }}>Already registered?</Text>
+        <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '700' }}>Sign in</Text>
+      </Pressable>
+    </View>
+  );
+
+  if (!loaded) return <AuthScaffold title="Register for AIN"><View /></AuthScaffold>;
+
+  // Identity exists but the voter application was not sent yet.
+  if (pending) {
+    return (
+      <AuthScaffold
+        title="Finish your application"
+        subtitle={`Your identity ${pending.appIdentityNumber} is created. One step is left.`}
+        icon="pending_actions"
+        onBack={() => navigation.goBack()}
+      >
+        <GlassCard>
+          {!!formError && <Notice icon="info" tone="danger">{formError}</Notice>}
+          <ActionButton label="Send application" icon="send" loading={busy} onPress={retryVoter} />
+          <Pressable onPress={discard} style={{ alignItems: 'center', minHeight: 36, justifyContent: 'center' }} accessibilityRole="button">
+            <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600' }}>Discard and start over</Text>
+          </Pressable>
+        </GlassCard>
+      </AuthScaffold>
+    );
+  }
+
+  const meta = TITLES[step];
+  const last = step === STEP_LABELS.length - 1;
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: colors.background }}
+    <AuthScaffold
+      title={meta.title}
+      subtitle={meta.subtitle}
+      icon={meta.icon}
+      onBack={back}
+      track={{ labels: STEP_LABELS, current: step }}
+      footer={footer}
     >
-      <ScrollView contentContainerStyle={{ padding: spacing[4], gap: spacing[4] }}>
-        <Animated.View entering={reduce ? undefined : FadeIn.duration(250)} style={{ gap: spacing[3] }}>
-          <View>
-            <Text style={{ fontSize: typography.size.xs, color: colors.primary, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Continuous Voter Registration (CVR)
-            </Text>
-            <Text style={{ fontSize: typography.size['2xl'], fontWeight: '700', color: colors.text }}>
-              Mobile Biometric Enrollment
-            </Text>
-            <Text style={{ color: colors.textMuted, fontSize: typography.size.sm, marginTop: spacing[1] }}>
-              Interactive 3D facial human verification and device keystore authorization.
-            </Text>
+      <Animated.View key={step} entering={reduce ? undefined : FadeInRight.duration(240)} style={{ gap: 16 }}>
+        {step === 0 && <IdentityStep form={form} update={update} errors={errors} busy={busy} />}
+        {step === 1 && <LocationStep form={form} update={update} errors={errors} busy={busy} />}
+        {step === 2 && <FaceStep form={form} update={update} errors={errors} busy={busy} />}
+        {step === 3 && <ReviewStep form={form} onEdit={setStep} />}
+
+        {!!formError && <Notice icon="info" tone="danger">{formError}</Notice>}
+
+        <ActionButton
+          label={last ? 'Submit application' : 'Continue'}
+          icon={last ? 'send' : undefined}
+          trailingIcon={last ? undefined : 'arrow_forward'}
+          loading={busy}
+          disabled={step === 2 && !form.selfieRef}
+          onPress={last ? submit : next}
+        />
+        {last && (
+          <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center', alignItems: 'center' }}>
+            <Icon name="lock" size={12} color={colors.textDisabled} />
+            <Text style={{ color: colors.textDisabled, fontSize: 11 }}>Your password is never stored on this device.</Text>
           </View>
-
-          <Disclaimer compact />
-
-          {successAIN ? (
-            <View
-              style={{
-                padding: spacing[4],
-                backgroundColor: colors.successSubtle,
-                borderRadius: radius.md,
-                borderWidth: 1,
-                borderColor: colors.success,
-                gap: spacing[2],
-              }}
-            >
-              <Text style={{ fontSize: typography.size.lg, fontWeight: '700', color: colors.success }}>
-                ✓ Biometric Identity Enrolled!
-              </Text>
-              <Text style={{ fontSize: typography.size.sm, color: colors.text }}>
-                App Identity Number: <Text style={{ fontWeight: '700', fontFamily: 'monospace' }}>{successAIN}</Text>
-              </Text>
-              <Text style={{ fontSize: typography.size.xs, color: colors.textMuted }}>
-                Your facial liveness metrics have been forwarded to the electoral verification desk.
-                Your official Voter ID will be emailed upon approval.
-              </Text>
-              <Button label="Proceed to Sign In" onPress={() => navigation.navigate('VoterLogin')} fullWidth />
-            </View>
-          ) : (
-            <>
-              <TextInput
-                label="Full Legal Name"
-                placeholder="e.g. Amina Fatima Okonkwo"
-                value={fullName}
-                onChangeText={setFullName}
-                editable={!submitting}
-              />
-              <TextInput
-                label="Date of Birth"
-                placeholder="YYYY-MM-DD"
-                value={dateOfBirth}
-                onChangeText={setDateOfBirth}
-                editable={!submitting}
-                hint="Must be 18+ to be eligible."
-              />
-              <TextInput
-                label="State of Residence"
-                placeholder="e.g. LAGOS"
-                value={stateOfResidence}
-                onChangeText={setStateOfResidence}
-                editable={!submitting}
-              />
-              <TextInput
-                label="Email Address"
-                placeholder="amina@example.ng"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                editable={!submitting}
-              />
-              <TextInput
-                label="Create Password"
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-                editable={!submitting}
-              />
-
-              {/* Interactive Liveness Panel */}
-              <View
-                style={{
-                  borderWidth: 1.5,
-                  borderColor: livenessVerified ? colors.success : colors.border,
-                  borderRadius: radius.md,
-                  padding: spacing[4],
-                  backgroundColor: livenessVerified ? colors.successSubtle : colors.surfaceRaised,
-                  gap: spacing[2],
-                }}
-              >
-                <Text style={{ fontWeight: '700', color: colors.text, fontSize: typography.size.sm }}>
-                  Hardware Facial Liveness Challenge
-                </Text>
-
-                {livenessActive ? (
-                  <LivenessSensorView challenge={livenessChallenge} />
-                ) : livenessVerified ? (
-                  <View style={{ gap: spacing[1], paddingVertical: spacing[2] }}>
-                    <Text style={{ color: colors.success, fontWeight: '700', fontSize: typography.size.sm }}>
-                      ✓ 3D Face Verified & Cryptographically Bound
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontSize: typography.size.xs }}>
-                      Pupil dilation, depth variance, and single-device hardware signature recorded.
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={{ gap: spacing[2] }}>
-                    <Text style={{ fontSize: typography.size.xs, color: colors.textMuted }}>
-                      Real-time interactive prompts ensure a live human is present and block replay/photo attacks.
-                    </Text>
-                    <Button
-                      label="Start Facial Liveness Test 📸"
-                      variant="secondary"
-                      onPress={startLivenessTest}
-                    />
-                  </View>
-                )}
-              </View>
-
-              {error && (
-                <View style={{ padding: spacing[2], backgroundColor: colors.dangerSubtle, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.danger }}>
-                  <Text style={{ color: colors.danger, fontSize: typography.size.sm }}>{error}</Text>
-                </View>
-              )}
-
-              <Button
-                label={submitting ? 'Authenticating & Submitting…' : 'Submit Biometric Registration'}
-                onPress={onSubmit}
-                loading={submitting}
-                fullWidth
-              />
-
-              <Pressable onPress={() => navigation.navigate('VoterLogin')} style={{ alignItems: 'center', minHeight: 44, justifyContent: 'center' }}>
-                <Text style={{ color: colors.primary, fontWeight: '600', fontSize: typography.size.sm }}>
-                  Already have an approved Voter ID? Sign In →
-                </Text>
-              </Pressable>
-            </>
-          )}
-
-          <Text style={{ fontSize: typography.size.xs, color: colors.textMuted, textAlign: 'center' }}>
-            Support: {config.supportEmail}
-          </Text>
-        </Animated.View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        )}
+      </Animated.View>
+    </AuthScaffold>
   );
 }

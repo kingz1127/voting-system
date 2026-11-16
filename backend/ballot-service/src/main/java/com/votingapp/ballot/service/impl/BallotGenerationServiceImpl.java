@@ -19,8 +19,6 @@ public class BallotGenerationServiceImpl implements BallotGenerationService {
     private final ElectionServiceClient electionClient;
     private final EligibilityCheckService eligibility;
     private final VoterBallotStatusRepository statusRepo;
-    // For now, we do not fetch candidates per office — Batch 6.3 adds
-    // CandidateServiceClient. For Batch 6.2, candidates are empty lists.
 
     public BallotGenerationServiceImpl(VoterServiceClient voterClient,
                                        ElectionServiceClient electionClient,
@@ -55,12 +53,21 @@ public class BallotGenerationServiceImpl implements BallotGenerationService {
 
         List<OfficeOnBallot> eligible = offices.stream()
                 .filter(o -> eligibility.isEligible(voter, o))
-                .map(o -> new OfficeOnBallot(
-                        o.officeId(),
-                        o.type(),
-                        o.jurisdictionValue(),
-                        votedOfficeIds.contains(o.officeId()),
-                        List.of())) // candidates deferred to Batch 6.3
+                .map(o -> {
+                    List<ElectionServiceClient.CandidateSnapshot> candidates =
+                            electionClient.getCandidatesByOffice(o.officeId());
+
+                    List<CandidateOnBallot> candidatesOnBallot = candidates.stream()
+                            .map(c -> new CandidateOnBallot(c.id(), c.name(), c.partyId()))
+                            .toList();
+
+                    return new OfficeOnBallot(
+                            o.officeId(),
+                            o.type(),
+                            o.jurisdictionValue(),
+                            votedOfficeIds.contains(o.officeId()),
+                            candidatesOnBallot);
+                })
                 .toList();
 
         return new BallotResponse(electionCycleId, eligible);

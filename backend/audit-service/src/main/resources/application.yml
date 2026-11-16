@@ -1,11 +1,108 @@
+#spring:
+#  application:
+#    name: audit-service
+#
+#  datasource:
+#    url: ${AUDIT_DB_URL:jdbc:postgresql://localhost:5432/audit}
+#    username: ${AUDIT_DB_USER:postgres}
+#    password: ${AUDIT_DB_PASSWORD:adedeji1127}
+#    driver-class-name: org.postgresql.Driver
+#    hikari:
+#      maximum-pool-size: 10
+#      minimum-idle: 2
+#      connection-timeout: 5000
+#
+#  jpa:
+#    hibernate:
+#      ddl-auto: validate
+#    open-in-view: false
+#    properties:
+#      hibernate:
+#        jdbc:
+#          time_zone: UTC
+#        format_sql: false
+#    show-sql: false
+#
+#  flyway:
+#    enabled: true
+#    locations: classpath:db/migration
+#    baseline-on-migrate: false
+#
+#  kafka:
+#    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+#    consumer:
+#      group-id: audit-service
+#      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+#      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+#      auto-offset-reset: earliest
+#      enable-auto-commit: false
+#      max-poll-records: 100
+#      properties:
+#        spring.json.trusted.packages: "com.votingapp.common.events"
+#    listener:
+#      ack-mode: manual_immediate
+#
+#server:
+#  port: ${AUDIT_PORT:8091}
+#  error:
+#    include-message: never
+#    include-stacktrace: never
+#    include-binding-errors: never
+#
+#management:
+#  endpoints:
+#    web:
+#      exposure:
+#        include: health,info
+#  endpoint:
+#    health:
+#      probes:
+#        enabled: true
+#
+#springdoc:
+#  api-docs:
+#    enabled: true
+#  swagger-ui:
+#    enabled: true
+#  server-url: http://localhost:8080
+#
+##  packages-to-scan: com.votingapp.audit.controller
+#
+#logging:
+#  level:
+#    root: INFO
+#    com.votingapp: INFO
+#    org.apache.kafka: WARN
+#
+#---
+#spring:
+#  config:
+#    activate:
+#      on-profile: dev
+#
+#springdoc:
+#  api-docs:
+#    enabled: true
+#  swagger-ui:
+#    enabled: true
+#    path: /swagger-ui.html
+#
+#logging:
+#  level:
+#    com.votingapp: DEBUG
+
+
+# ============================================================
+# BASE CONFIG — profile-agnostic
+# ============================================================
 spring:
   application:
     name: audit-service
 
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+
   datasource:
-    url: ${AUDIT_DB_URL:jdbc:postgresql://localhost:5432/audit}
-    username: ${AUDIT_DB_USER:postgres}
-    password: ${AUDIT_DB_PASSWORD:adedeji1127}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -43,7 +140,7 @@ spring:
       ack-mode: manual_immediate
 
 server:
-  port: ${AUDIT_PORT:8091}
+  port: ${PORT:${AUDIT_PORT:8091}}
   error:
     include-message: never
     include-stacktrace: never
@@ -64,9 +161,7 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
-  server-url: http://localhost:8080
-
-#  packages-to-scan: com.votingapp.audit.controller
+  server-url: ${GATEWAY_URL:http://localhost:8080}
 
 logging:
   level:
@@ -74,11 +169,19 @@ logging:
     com.votingapp: INFO
     org.apache.kafka: WARN
 
+# ============================================================
+# LOCAL PROFILE — Docker Compose on your machine
+# ============================================================
 ---
 spring:
   config:
     activate:
-      on-profile: dev
+      on-profile: local
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/audit
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
 
 springdoc:
   api-docs:
@@ -90,3 +193,40 @@ springdoc:
 logging:
   level:
     com.votingapp: DEBUG
+
+# ============================================================
+# PRODUCTION PROFILE — Render + Supabase
+# ============================================================
+---
+spring:
+  config:
+    activate:
+      on-profile: production
+
+  datasource:
+    url: ${SUPABASE_DB_URL}
+    username: ${SUPABASE_DB_USER}
+    password: ${SUPABASE_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 30000
+
+  flyway:
+    schemas: audit
+    default-schema: audit
+  jpa:
+    properties:
+      hibernate:
+        default_schema: audit
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.votingapp: INFO

@@ -1,90 +1,107 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import React, { useEffect, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Button } from '../../components/Button';
-import { Disclaimer } from '../../components/Disclaimer';
-import { LivenessSensorView } from '../../components/LivenessSensorView';
-import { colors, radius, spacing, typography } from '../../theme';
-import { secureStorage } from '../../services/secureStorage';
+import { normalizeApiError } from '../../api/client';
+import { recoveryApi } from '../../api/recoveryApi';
+import { recoveryStore, secureStorage } from '../../services/secureStorage';
+import { AuthScaffold, GlassCard, Notice } from '../../components/AuthScaffold';
+import { ActionButton } from '../../components/ActionButton';
+import { LivenessSensorView, type LivenessChallenge } from '../../components/LivenessSensorView';
+import { colors } from '../../theme';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
+import { RECOVERY_STEPS } from './ForgotPasswordScreen';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'RecoveryBiometric'>;
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export function RecoveryBiometricConfirmScreen({ route, navigation }: Props) {
-  const recoveryId = (route.params as any)?.recoveryId ?? 'ACTIVE';
+  const { recoveryId } = route.params;
+  const [phase, setPhase] = useState<'idle' | 'checking' | 'saving'>('idle');
+  const [challenge, setChallenge] = useState<LivenessChallenge>('FRAME_FACE');
+  const [error, setError] = useState<string | null>(null);
+  const [dead, setDead] = useState(false);
+  const alive = useRef(true);
 
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [challenge, setChallenge] = useState<'FRAME_FACE' | 'BLINK' | 'STABILIZE' | 'SUCCESS'>('FRAME_FACE');
-  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
-  function runBiometricChallenge() {
-    setIsVerifying(true);
-    setChallenge('FRAME_FACE');
+  async function finish() {
+    const p = await recoveryStore.get();
+    await recoveryStore.set({
+      recoveryId,
+      email: p?.email ?? '',
+      step: 'COMPLETE',
+      deviceConfirmedAt: Date.now(),
+    });
+    navigation.replace('RecoveryComplete');
+  }
 
-    setTimeout(() => {
-      setChallenge('BLINK');
-      setTimeout(() => {
-        setChallenge('STABILIZE');
-        setTimeout(async () => {
-          setChallenge('SUCCESS');
-          await secureStorage.getOrCreateDeviceId();
-          setTimeout(() => {
-            setIsVerifying(false);
-            setConfirmed(true);
-          }, 800);
-        }, 1500);
-      }, 1500);
-    }, 1500);
+  async function run() {
+    setError(null);
+    setPhase('checking');
+    // NOTE: LivenessSensorView drives a simulated challenge (same as before).
+    // The backend records the device and trusts the client (ADR-011).
+    for (const c of ['FRAME_FACE', 'BLINK', 'STABILIZE', 'SUCCESS'] as LivenessChallenge[]) {
+      if (!alive.current) return;
+      setChallenge(c);
+      await sleep(c === 'SUCCESS' ? 700 : 1400);
+    }
+    if (!alive.current) return;
+    setPhase('saving');
+    try {
+      const newDeviceId = await secureStorage.getOrCreateDeviceId();
+      await recoveryApi.confirmBiometric({ recoveryId, newDeviceId });
+      await finish();
+    } catch (err) {
+      const n = normalizeApiError(err);
+      if (n.status === 409) {
+        await finish(); // already confirmed on the server
+        return;
+      }
+      if (n.status === 404) setDead(true);
+      setError(n.message);
+      setPhase('idle');
+    }
+  }
+
+  async function startOver() {
+    await recoveryStore.clear();
+    navigation.replace('ForgotPassword');
   }
 
   return (
-    <View style={styles.container}>
-      <Animated.View entering={FadeIn.duration(250)} style={styles.content}>
-        <Text style={styles.kicker}>Account Recovery · Stage 3</Text>
-        <h1 style={styles.title}>Confirm Mobile Biometrics</h1>
-        <Text style={styles.desc}>
-          Recovery ID: <Text style={styles.mono}>{recoveryId.slice(0, 8)}…</Text>
-        </Text>
-
-        <Disclaimer compact />
-
-        <View style={styles.card}>
-          {confirmed ? (
-            <View style={{ gap: spacing[2], alignItems: 'center' }}>
-              <Text style={{ fontSize: 44 }}>✓</Text>
-              <Text style={styles.successTitle}>Biometric Re-Enrollment Confirmed!</Text>
-              <Text style={styles.successDesc}>
-                Your device hardware has been successfully re-bound to your account.
-                You can now return to the web portal to complete your password reset once the 24-hour cooling-off window finishes.
-              </Text>
-              <Button label="Return to Sign In" onPress={() => navigation.navigate('VoterLogin')} fullWidth />
-            </View>
-          ) : isVerifying ? (
+    <AuthScaffold
+      title="Confirm this device"
+      subtitle="Recovery re-binds your account to this phone. This starts the 24-hour waiting period."
+      icon="fingerprint"
+      onBack={startOver}
+      track={{ labels: RECOVERY_STEPS, current: 2 }}
+    >
+      <GlassCard>
+        {phase === 'idle' ? (
+          <>
+            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>
+              Verify with your face or fingerprint to continue. Only continue if this is your own phone.
+            </Text>
+            {!!error && <Notice icon="info" tone="danger">{error}</Notice>}
+            {dead ? (
+              <ActionButton label="Start over" icon="refresh" onPress={startOver} />
+            ) : (
+              <ActionButton label={error ? 'Try again' : 'Verify on this device'} icon="fingerprint" onPress={run} />
+            )}
+          </>
+        ) : (
+          <View style={{ alignItems: 'center', gap: 12 }}>
             <LivenessSensorView challenge={challenge} />
-          ) : (
-            <View style={{ gap: spacing[3] }}>
-              <Text style={styles.cardText}>
-                To protect against fraudulent takeover attempts, account recovery requires biometric confirmation from your mobile device.
-              </Text>
-              <Button label="Authenticate with Face / Fingerprint" onPress={runBiometricChallenge} fullWidth />
-            </View>
-          )}
-        </View>
-      </Animated.View>
-    </View>
+            {phase === 'saving' && <Text style={{ color: colors.textMuted, fontSize: 13 }}>Saving device…</Text>}
+          </View>
+        )}
+      </GlassCard>
+    </AuthScaffold>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, padding: spacing[4], justifyContent: 'center' },
-  content: { gap: spacing[3] },
-  kicker: { fontSize: typography.size.xs, color: colors.primary, fontWeight: '700', textTransform: 'uppercase' },
-  title: { fontSize: typography.size['2xl'], fontWeight: '700', color: colors.text },
-  desc: { fontSize: typography.size.sm, color: colors.textMuted },
-  mono: { fontFamily: 'monospace', fontWeight: '700', color: colors.text },
-  card: { padding: spacing[5], borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceRaised },
-  cardText: { fontSize: typography.size.sm, color: colors.textMuted, lineHeight: 20 },
-  successTitle: { fontSize: typography.size.md, fontWeight: '700', color: colors.success },
-  successDesc: { fontSize: typography.size.xs, color: colors.textMuted, textAlign: 'center', lineHeight: 18 },
-});

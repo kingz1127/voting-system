@@ -5,7 +5,8 @@ export interface AuthState {
   user: AuthenticatedUser | null;
   pendingChallengeToken: string | null;
   isAuthenticated: boolean;
-  /** Populated if the JWT could not be decoded after a successful API call */
+  /** True when login returned requiresPasswordChange: app is gated to ChangePassword. */
+  mustChangePassword: boolean;
   error: string | null;
 }
 
@@ -13,6 +14,7 @@ const initialState: AuthState = {
   user: null,
   pendingChallengeToken: null,
   isAuthenticated: false,
+  mustChangePassword: false,
   error: null,
 };
 
@@ -32,10 +34,14 @@ const authSlice = createSlice({
       state.isAuthenticated = true;
       state.error = null;
     },
+    mustChangePasswordSet(state, action: PayloadAction<boolean>) {
+      state.mustChangePassword = action.payload;
+    },
     sessionError(state, action: PayloadAction<string>) {
       state.user = null;
       state.pendingChallengeToken = null;
       state.isAuthenticated = false;
+      state.mustChangePassword = false;
       state.error = action.payload;
     },
     loggedOut() {
@@ -44,5 +50,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { challengeIssued, sessionStarted, sessionError, loggedOut } = authSlice.actions;
+export const { challengeIssued, sessionStarted, mustChangePasswordSet, sessionError, loggedOut } = authSlice.actions;
 export const authReducer = authSlice.reducer;

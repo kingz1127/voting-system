@@ -1,13 +1,16 @@
-
 name: ${COMPOSE_PROJECT_NAME:-votingapp}
 
-# Shared healthcheck timing for all Java services.
-# Change it here once and it applies everywhere.
+# 1. Shared healthcheck timing
 x-java-health-timing: &java-health-timing
   interval: 15s
   timeout: 10s
   retries: 30
   start_period: 120s
+
+# 2. Shared JVM memory limits (prevents laptop memory exhaustion & crashes)
+x-java-env: &java-env
+  JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m"
+  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
 
 networks:
   voting-net:
@@ -75,6 +78,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: ${KAFKA_TRANSACTION_STATE_LOG_MIN_ISR}
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: ${KAFKA_AUTO_CREATE_TOPICS_ENABLE}
       KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
     volumes:
       - kafkadata:/var/lib/kafka/data
     ports:
@@ -88,34 +92,34 @@ services:
       start_period: 90s
     networks: [voting-net]
 
-  identity-service:
-    build:
-      context: .
-      dockerfile: identity-service/Dockerfile
-    image: voting/identity-service:dev
-    container_name: votingapp-identity
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      IDENTITY_PORT: ${IDENTITY_PORT}
-      IDENTITY_DB_URL: ${IDENTITY_DB_URL}
-      IDENTITY_DB_USER: ${IDENTITY_DB_USER}
-      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
-      REDIS_HOST: ${REDIS_HOST}
-      REDIS_PORT: ${REDIS_PORT}
-      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
-      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
-    ports:
-      - "${IDENTITY_PORT}:${IDENTITY_PORT}"
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis:    { condition: service_healthy }
-      kafka:    { condition: service_healthy }
-    healthcheck:
-      <<: *java-health-timing
-      test: ["CMD-SHELL", "wget -qO- http://localhost:${IDENTITY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-    networks: [voting-net]
+#  identity-service:
+#    build:
+#      context: .
+#      dockerfile: identity-service/Dockerfile
+#    image: voting/identity-service:dev
+#    container_name: votingapp-identity
+#    restart: unless-stopped
+#    env_file: .env
+#    environment:
+#      <<: *java-env
+#      IDENTITY_PORT: ${IDENTITY_PORT}
+#      IDENTITY_DB_URL: ${IDENTITY_DB_URL}
+#      IDENTITY_DB_USER: ${IDENTITY_DB_USER}
+#      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+#      REDIS_HOST: ${REDIS_HOST}
+#      REDIS_PORT: ${REDIS_PORT}
+#      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+#      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+#    ports:
+#      - "${IDENTITY_PORT}:${IDENTITY_PORT}"
+#    depends_on:
+#      postgres: { condition: service_healthy }
+#      redis:    { condition: service_healthy }
+#      kafka:    { condition: service_healthy }
+#    healthcheck:
+#      <<: *java-health-timing
+#      test: ["CMD-SHELL", "wget -qO- http://localhost:${IDENTITY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+#    networks: [voting-net]
 
   auth-service:
     build:
@@ -126,7 +130,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      <<: *java-env
       AUTH_PORT: ${AUTH_PORT}
       AUTH_DB_URL: ${AUTH_DB_URL}
       AUTH_DB_USER: ${AUTH_DB_USER}
@@ -135,14 +139,14 @@ services:
       REDIS_PORT: ${REDIS_PORT}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
-      IDENTITY_SERVICE_URL: ${IDENTITY_SERVICE_URL}
+      AUTH_INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
     ports:
       - "${AUTH_PORT}:${AUTH_PORT}"
     depends_on:
       postgres:         { condition: service_healthy }
       redis:            { condition: service_healthy }
       kafka:            { condition: service_healthy }
-      identity-service: { condition: service_healthy }
+
     healthcheck:
       <<: *java-health-timing
       test: ["CMD-SHELL", "wget -qO- http://localhost:${AUTH_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
@@ -157,7 +161,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      <<: *java-env
       ELECTION_PORT: ${ELECTION_PORT}
       ELECTION_DB_URL: ${ELECTION_DB_URL}
       ELECTION_DB_USER: ${ELECTION_DB_USER}
@@ -166,50 +170,19 @@ services:
       REDIS_PORT: ${REDIS_PORT}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
+      AUTH_INTERNAL_SERVICE_TOKEN: ${AUTH_INTERNAL_SERVICE_TOKEN}
+    volumes:
+      - ./uploads/candidate-photos:/app/uploads/candidate-photos
     ports:
       - "${ELECTION_PORT}:${ELECTION_PORT}"
     depends_on:
       postgres: { condition: service_healthy }
-      redis:    { condition: service_healthy }
-      kafka:    { condition: service_healthy }
-    healthcheck:
-      <<: *java-health-timing
-      test: ["CMD-SHELL", "wget -qO- http://localhost:${ELECTION_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-    networks: [voting-net]
-
-  candidate-service:
-    build:
-      context: .
-      dockerfile: candidate-service/Dockerfile
-    image: voting/candidate-service:dev
-    container_name: votingapp-candidate
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      CANDIDATE_PORT: ${CANDIDATE_PORT}
-      CANDIDATE_DB_URL: ${CANDIDATE_DB_URL}
-      CANDIDATE_DB_USER: ${CANDIDATE_DB_USER}
-      CANDIDATE_DB_PASSWORD: ${CANDIDATE_DB_PASSWORD}
-      REDIS_HOST: ${REDIS_HOST}
-      REDIS_PORT: ${REDIS_PORT}
-      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
-      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
-      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
-      ELECTION_SERVICE_URL: ${ELECTION_SERVICE_URL}
-    ports:
-      - "${CANDIDATE_PORT}:${CANDIDATE_PORT}"
-    volumes:
-      - ./uploads/candidate-photos:/app/uploads/candidate-photos
-    depends_on:
-      postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       kafka: { condition: service_healthy }
-      auth-service: { condition: service_healthy }
-      election-service: { condition: service_healthy }
     healthcheck:
       <<: *java-health-timing
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:${CANDIDATE_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:${ELECTION_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
     networks: [ voting-net ]
 
   voter-service:
@@ -221,7 +194,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      <<: *java-env
       VOTER_PORT: ${VOTER_PORT}
       VOTER_DB_URL: ${VOTER_DB_URL}
       VOTER_DB_USER: ${VOTER_DB_USER}
@@ -230,18 +203,19 @@ services:
       REDIS_PORT: ${REDIS_PORT}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
-      IDENTITY_SERVICE_URL: ${IDENTITY_SERVICE_URL}
+      IDENTITY_SERVICE_URL: ${AUTH_SERVICE_URL}
+      IDENTITY_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
     ports:
       - "${VOTER_PORT}:${VOTER_PORT}"
     depends_on:
-      postgres:         { condition: service_healthy }
-      redis:            { condition: service_healthy }
-      kafka:            { condition: service_healthy }
-      identity-service: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      auth-service: { condition: service_healthy }
     healthcheck:
       <<: *java-health-timing
-      test: ["CMD-SHELL", "wget -qO- http://localhost:${VOTER_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-    networks: [voting-net]
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:${VOTER_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1" ]
+    networks: [ voting-net ]
 
   ballot-service:
     build:
@@ -252,7 +226,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      <<: *java-env
       BALLOT_PORT: ${BALLOT_PORT}
       BALLOT_DB_URL: ${BALLOT_DB_URL}
       BALLOT_DB_USER: ${BALLOT_DB_USER}
@@ -286,7 +260,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      <<: *java-env
       TALLY_PORT: ${TALLY_PORT}
       TALLY_DB_URL: ${TALLY_DB_URL}
       TALLY_DB_USER: ${TALLY_DB_USER}
@@ -309,33 +283,6 @@ services:
       test: ["CMD-SHELL", "wget -qO- http://localhost:${TALLY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
     networks: [voting-net]
 
-  live-results-service:
-    build:
-      context: .
-      dockerfile: live-results-service/Dockerfile
-    image: voting/live-results-service:dev
-    container_name: votingapp-live-results
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      LIVE_RESULTS_PORT: ${LIVE_RESULTS_PORT}
-      REDIS_HOST: ${REDIS_HOST}
-      REDIS_PORT: ${REDIS_PORT}
-      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
-      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
-      TALLY_SERVICE_URL: ${TALLY_SERVICE_URL}
-    ports:
-      - "${LIVE_RESULTS_PORT}:${LIVE_RESULTS_PORT}"
-    depends_on:
-      redis:         { condition: service_healthy }
-      kafka:         { condition: service_healthy }
-      tally-service: { condition: service_healthy }
-    healthcheck:
-      <<: *java-health-timing
-      test: ["CMD-SHELL", "wget -qO- http://localhost:${LIVE_RESULTS_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-    networks: [voting-net]
-
   notification-service:
     build:
       context: .
@@ -345,7 +292,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      <<: *java-env
       NOTIFICATION_PORT: ${NOTIFICATION_PORT}
       NOTIFICATION_DB_URL: ${NOTIFICATION_DB_URL}
       NOTIFICATION_DB_USER: ${NOTIFICATION_DB_USER}
@@ -365,34 +312,34 @@ services:
       test: ["CMD-SHELL", "wget -qO- http://localhost:${NOTIFICATION_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
     networks: [voting-net]
 
-  audit-service:
-    build:
-      context: .
-      dockerfile: audit-service/Dockerfile
-    image: voting/audit-service:dev
-    container_name: votingapp-audit
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      AUDIT_PORT: ${AUDIT_PORT}
-      AUDIT_DB_URL: ${AUDIT_DB_URL}
-      AUDIT_DB_USER: ${AUDIT_DB_USER}
-      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD}
-      REDIS_HOST: ${REDIS_HOST}
-      REDIS_PORT: ${REDIS_PORT}
-      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
-      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
-    ports:
-      - "${AUDIT_PORT}:${AUDIT_PORT}"
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis:    { condition: service_healthy }
-      kafka:    { condition: service_healthy }
-    healthcheck:
-      <<: *java-health-timing
-      test: ["CMD-SHELL", "wget -qO- http://localhost:${AUDIT_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
-    networks: [voting-net]
+#  audit-service:
+#    build:
+#      context: .
+#      dockerfile: audit-service/Dockerfile
+#    image: voting/audit-service:dev
+#    container_name: votingapp-audit
+#    restart: unless-stopped
+#    env_file: .env
+#    environment:
+#      <<: *java-env
+#      AUDIT_PORT: ${AUDIT_PORT}
+#      AUDIT_DB_URL: ${AUDIT_DB_URL}
+#      AUDIT_DB_USER: ${AUDIT_DB_USER}
+#      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD}
+#      REDIS_HOST: ${REDIS_HOST}
+#      REDIS_PORT: ${REDIS_PORT}
+#      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+#      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+#    ports:
+#      - "${AUDIT_PORT}:${AUDIT_PORT}"
+#    depends_on:
+#      postgres: { condition: service_healthy }
+#      redis:    { condition: service_healthy }
+#      kafka:    { condition: service_healthy }
+#    healthcheck:
+#      <<: *java-health-timing
+#      test: ["CMD-SHELL", "wget -qO- http://localhost:${AUDIT_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+#    networks: [voting-net]
 
   api-gateway:
     build:
@@ -403,36 +350,30 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      <<: *java-env
       GATEWAY_PORT: ${GATEWAY_PORT}
       REDIS_HOST: ${REDIS_HOST}
       REDIS_PORT: ${REDIS_PORT}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
-      IDENTITY_SERVICE_URL: ${IDENTITY_SERVICE_URL}
+      IDENTITY_SERVICE_URL: ${AUTH_SERVICE_URL}
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
       ELECTION_SERVICE_URL: ${ELECTION_SERVICE_URL}
-      CANDIDATE_SERVICE_URL: ${CANDIDATE_SERVICE_URL}
       VOTER_SERVICE_URL: ${VOTER_SERVICE_URL}
       BALLOT_SERVICE_URL: ${BALLOT_SERVICE_URL}
       TALLY_SERVICE_URL: ${TALLY_SERVICE_URL}
-      LIVE_RESULTS_SERVICE_URL: ${LIVE_RESULTS_SERVICE_URL}
       NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL}
-      AUDIT_SERVICE_URL: ${AUDIT_SERVICE_URL}
+#      AUDIT_SERVICE_URL: ${AUDIT_SERVICE_URL}
     ports:
       - "${GATEWAY_PORT}:${GATEWAY_PORT}"
     depends_on:
       redis:                { condition: service_healthy }
-      identity-service:     { condition: service_healthy }
       auth-service:         { condition: service_healthy }
       election-service:     { condition: service_started }
-      candidate-service:    { condition: service_started }
       voter-service:        { condition: service_started }
       ballot-service:       { condition: service_started }
       tally-service:        { condition: service_started }
-      live-results-service: { condition: service_started }
       notification-service: { condition: service_started }
-      audit-service:        { condition: service_started }
     healthcheck:
       <<: *java-health-timing
       test: ["CMD-SHELL", "wget -qO- http://localhost:${GATEWAY_PORT}/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -43,11 +44,36 @@ public class InternalAdminScopeController {
     private final AdminAssignmentService service;
     private final InternalServiceTokenValidator tokenValidator;
 
+    private final com.votingapp.auth.repository.UserAccountRepository users;
+    private final java.time.Clock clock;
+
+    // Inject users and clock in the constructor:
     public InternalAdminScopeController(
             AdminAssignmentService service,
-            InternalServiceTokenValidator tokenValidator) {
+            InternalServiceTokenValidator tokenValidator,
+            com.votingapp.auth.repository.UserAccountRepository users,
+            java.time.Clock clock) {
         this.service = service;
         this.tokenValidator = tokenValidator;
+        this.users = users;
+        this.clock = clock;
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping(path = "/assign-voter-id")
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
+    public void assignVoterId(
+            @RequestParam String appIdentityNumber,
+            @RequestParam String voterId,
+            HttpServletRequest request) {
+
+        if (!tokenValidator.isValid(request)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or missing service token");
+        }
+
+        users.findByAppIdentityNumber(appIdentityNumber.trim()).ifPresent(user -> {
+            user.setLoginId(voterId.trim(), Instant.now(clock));
+            users.saveAndFlush(user);
+        });
     }
 
     @GetMapping(path = "/has-scope")
@@ -69,4 +95,6 @@ public class InternalAdminScopeController {
         boolean has = service.isAdminScopedTo(adminId, scopeType, scopeValue);
         return new HasScopeResponse(has);
     }
+
+
 }

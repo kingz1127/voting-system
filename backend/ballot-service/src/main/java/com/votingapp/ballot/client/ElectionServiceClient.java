@@ -8,11 +8,9 @@ import java.util.UUID;
 
 public interface ElectionServiceClient {
 
-    /**
-     * Fetch all offices in the given election cycle. Used by
-     * BallotGenerationService to filter by voter jurisdiction.
-     */
     List<OfficeSnapshot> getOfficesByElectionCycle(UUID electionCycleId);
+
+    List<CandidateSnapshot> getCandidatesByOffice(UUID officeId);
 
     record OfficeSnapshot(
             UUID officeId,
@@ -20,6 +18,13 @@ public interface ElectionServiceClient {
             OfficeType type,
             JurisdictionLevel jurisdictionLevel,
             String jurisdictionValue
+    ) {}
+
+    record CandidateSnapshot(
+            UUID id,
+            String name,
+            UUID partyId,
+            String status
     ) {}
 
     class ElectionServiceUnavailableException extends RuntimeException {

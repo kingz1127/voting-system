@@ -1,11 +1,7 @@
-import axios, {
-  AxiosError,
-  type AxiosInstance,
-  type InternalAxiosRequestConfig,
-} from 'axios';
-import type { ApiErrorResponse, AuthResponse } from '@nv/shared';
+import axios, { AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 import { config } from '../constants/config';
 import { secureStorage } from '../services/secureStorage';
+import type { ApiErrorResponse, RefreshRequest, RefreshResponse } from './types';
 
 let inMemoryAccessToken: string | null = null;
 export function setAccessTokenInMemory(token: string | null) {
@@ -28,52 +24,48 @@ api.interceptors.request.use((cfg: InternalAxiosRequestConfig) => {
   return cfg;
 });
 
-
-api.interceptors.response.use(
-  (res) => res,
-  async (error: AxiosError<ApiErrorResponse>) => {
-    // If concurrent session detected (409 or 401 session revocation)
-    if (error.response?.status === 409 && error.response.data?.detail?.toLowerCase().includes('device')) {
-      await secureStorage.clearTokens();
-      inMemoryAccessToken = null;
-      onLogout?.();
-      return Promise.reject(error);
-    }
-    // ... handles 401 concurrent-refresh protection ...
-  }
-);
-
-// --- Concurrent-refresh protection ---------------------------------------
+// --- Single-flight token refresh -----------------------------------------
 
 let refreshPromise: Promise<string> | null = null;
 
 async function refreshAccessToken(): Promise<string> {
   const stored = await secureStorage.getTokens();
-  if (!stored?.refreshToken) throw new Error('No refresh token');
-  const { data } = await axios.post<AuthResponse>(
-    `${config.apiBaseUrl}/auth/refresh`,
-    { refreshToken: stored.refreshToken },
-    { timeout: 15_000 },
-  );
+  if (!stored) throw new Error('No session');
+  const deviceId = await secureStorage.getOrCreateDeviceId();
+  // Backend RefreshRequest = { sessionId, refreshToken, deviceId } (all required)
+  const body: RefreshRequest = {
+    sessionId: stored.sessionId,
+    refreshToken: stored.refreshToken,
+    deviceId,
+  };
+  const { data } = await axios.post<RefreshResponse>(`${config.apiBaseUrl}/auth/refresh`, body, {
+    timeout: 15_000,
+  });
   inMemoryAccessToken = data.accessToken;
-  await secureStorage.setTokens(data.accessToken, data.refreshToken);
+  await secureStorage.setTokens({
+    accessToken: data.accessToken,
+    refreshToken: data.refreshToken, // rotates on every refresh
+    sessionId: stored.sessionId,
+  });
   return data.accessToken;
+}
+
+/** Rotate tokens now (single-flight). Used after change-password so the JWT's firstLogin claim clears. */
+export function refreshSession(): Promise<string> {
+  refreshPromise ??= refreshAccessToken().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
 }
 
 api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError<ApiErrorResponse>) => {
-    const original = error.config as
-      | (InternalAxiosRequestConfig & { _retried?: boolean })
-      | undefined;
+    const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
+    const url = original?.url ?? '';
+    const isAuthCall = url.includes('/auth/login') || url.includes('/auth/refresh');
 
-    if (
-      error.response?.status === 401 &&
-      original &&
-      !original._retried &&
-      !original.url?.includes('/auth/login') &&
-      !original.url?.includes('/auth/refresh')
-    ) {
+    if (error.response?.status === 401 && original && !original._retried && !isAuthCall) {
       original._retried = true;
       try {
         refreshPromise ??= refreshAccessToken().finally(() => {
@@ -101,6 +93,8 @@ export interface NormalizedApiError {
   fieldErrors?: Record<string, string>;
   correlationId?: string;
   retryAfterSeconds?: number;
+  /** Present on 409 from /auth/login: another device holds the session. */
+  existingSessionId?: string;
 }
 
 export function normalizeApiError(error: unknown): NormalizedApiError {
@@ -116,6 +110,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
         fieldErrors: body?.errors,
         correlationId: body?.correlationId,
         retryAfterSeconds: retryAfter,
+        existingSessionId: body?.errors?.existingSessionId,
       };
     }
     return { status: 0, message: "You're offline or the server is unreachable." };
@@ -133,16 +128,17 @@ function defaultMessageFor(status: number, retryAfter?: number): string {
   switch (status) {
     case 400: return 'Please check the form and try again.';
     case 401: return 'Invalid credentials, or your session has expired.';
-    case 403: return "You don't have permission to sign in. If you believe this is wrong, contact support.";
+    case 403: return "You don't have permission to sign in. Contact support if this is wrong.";
     case 404: return 'Not found.';
     case 409: return 'That conflicts with an existing record.';
     case 410: return 'The election is closed.';
-    case 423: return 'Your account is locked after too many failed attempts. Contact support to unlock it.';
-    case 429: return retryAfter !== undefined
-      ? `Too many requests. Try again in ${retryAfter} seconds.`
-      : 'Too many requests. Please wait a moment and try again.';
+    case 423: return 'Your account is locked after too many failed attempts.';
+    case 429:
+      return retryAfter !== undefined
+        ? `Too many requests. Try again in ${retryAfter} seconds.`
+        : 'Too many requests. Please wait a moment and try again.';
     case 500: return 'Something went wrong on our side. Please try again.';
     case 503: return 'A required service is unavailable. Please try again in a moment.';
-    default:  return 'Something went wrong. Please try again.';
+    default: return 'Something went wrong. Please try again.';
   }
 }

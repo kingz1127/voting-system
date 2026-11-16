@@ -190,6 +190,11 @@ public class UserAccount {
         this.updatedAt = now;
     }
 
+    public void setLoginId(String loginId, Instant now) {
+        this.loginId = loginId;
+        this.updatedAt = now;
+    }
+
     public void lockUntil(Instant until, Instant now) {
         this.lockedUntil = until;
         this.updatedAt = now;

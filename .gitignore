@@ -102,3 +102,6 @@ frontend/apps/*/junit.xml
 
 # Vite dev server crash dumps
 frontend/apps/web/vite.config.ts.timestamp-*
+
+
+candidate-photos

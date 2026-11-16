@@ -75,7 +75,9 @@ public class AuthServiceImpl implements AuthService {
                 bucket.capacity(),
                 bucket.refill());
 
-        UserAccount user = users.findByLoginId(request.loginId())
+        UserAccount user = users.findByLoginId(request.loginId().trim())
+                .or(() -> users.findByEmail(request.loginId().trim().toLowerCase()))
+                .or(() -> users.findByAppIdentityNumber(request.loginId().trim()))
                 .orElseThrow(AuthFailedException::new);
 
         if (user.getLockedUntil() != null

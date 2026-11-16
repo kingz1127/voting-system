@@ -59,4 +59,33 @@ public class ElectionServiceClientImpl implements ElectionServiceClient {
                     "election-service call failed: " + e.getMessage(), e);
         }
     }
+
+    @Override
+    public List<CandidateSnapshot> getCandidatesByOffice(UUID officeId) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> response = webClient.get()
+                    .uri(uri -> uri.path("/candidates")
+                            .queryParam("officeId", officeId.toString())
+                            .build())
+                    .header("X-User-Id", "00000000-0000-0000-0000-000000000000")
+                    .header("X-User-Role", "VOTER")
+                    .retrieve()
+                    .bodyToMono(List.class)
+                    .block(properties.timeout());
+
+            if (response == null) return List.of();
+
+            return response.stream()
+                    .filter(m -> "APPROVED".equalsIgnoreCase((String) m.get("status")))
+                    .map(m -> new CandidateSnapshot(
+                            UUID.fromString((String) m.get("id")),
+                            (String) m.get("name"),
+                            m.get("partyId") != null ? UUID.fromString((String) m.get("partyId")) : null,
+                            (String) m.get("status")))
+                    .toList();
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
 }

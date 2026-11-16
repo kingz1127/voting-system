@@ -1,10 +1,5 @@
-package com.votingapp.candidate.service;
-
-import com.votingapp.candidate.client.AuthServiceClient;
-import com.votingapp.candidate.entity.Candidate;
-import com.votingapp.candidate.enums.CandidateStatus;
-import com.votingapp.candidate.repository.CandidateRepository;
-import com.votingapp.candidate.service.impl.CandidateServiceImpl;
+import com.votingapp.election.candidate.entity.Candidate;
+import com.votingapp.election.candidate.enums.CandidateStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;

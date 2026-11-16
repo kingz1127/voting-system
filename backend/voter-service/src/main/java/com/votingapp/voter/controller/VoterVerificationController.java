@@ -113,6 +113,7 @@ public class VoterVerificationController {
                 p.getAppIdentityNumber(),
                 p.getVoterId(),
                 p.getFullName(),
+                p.getDateOfBirth(),
                 p.getRegisteredState(),
                 p.getRegisteredLga(),
                 p.getRegisteredWard(),

@@ -14,15 +14,11 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     boolean existsByLoginId(String loginId);
 
-    /**
-     * Look up an account by email. Used by the recovery flow and the Super Admin seeder.
-     */
     Optional<UserAccount> findByEmail(String email);
 
     boolean existsByEmail(String email);
 
-    /**
-     * List all accounts with the given role. Used by AdminUserService.listAdmins.
-     */
+    Optional<UserAccount> findByAppIdentityNumber(String appIdentityNumber);
+
     List<UserAccount> findByRole(UserRole role);
 }

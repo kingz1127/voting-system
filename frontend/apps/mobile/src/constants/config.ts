@@ -5,8 +5,12 @@ import { Platform } from 'react-native';
  * In release builds these come from native config (react-native-config)
  * — that's a Phase 5 concern. For Phase 1 the dev defaults are hardcoded.
  */
+
+
+
+
 const DEV_API_BASE_URL = Platform.select({
-  android: 'http://10.0.2.2:8080',
+  android: 'http://10.77.73.102:8080',
   ios: 'http://localhost:8080',
   default: 'http://localhost:8080',
 })!;
