@@ -145,7 +145,17 @@ export function BallotScreen({ hub, onVoteCast }: { hub: Hub; onVoteCast: () => 
   if (cycle.status === 'error') return wrap(<SectionError message={cycle.error ?? 'Could not load the election.'} onRetry={hub.retry} />);
   if (!cyc) return wrap(<Notice icon="event_busy">No election has been scheduled yet.</Notice>);
   if (cyc.status === 'SCHEDULED') return wrap(<Notice icon="schedule">{`Voting opens ${formatDateTime(cyc.startDateTime)}.`}</Notice>);
-  if (cyc.status === 'CLOSED') return wrap(<Notice icon="lock_clock">{`Voting closed ${formatDateTime(cyc.closedAt ?? cyc.endDateTime)}. You can no longer cast a ballot.`}</Notice>);
+  if (cyc.status === 'CLOSED') {
+    return wrap(
+      cyc.closureKind === 'FORCED' ? (
+        <Notice icon="gpp_bad" tone="danger">
+          {`This election was force-closed by a Super Admin${cyc.closeReason ? `: ${cyc.closeReason}` : ''}. All candidates and votes were withdrawn.`}
+        </Notice>
+      ) : (
+        <Notice icon="lock_clock">{`Voting closed ${formatDateTime(cyc.closedAt ?? cyc.endDateTime)}. You can no longer cast a ballot.`}</Notice>
+      ),
+    );
+  }
   if (ballot.status === 'error') return wrap(<SectionError message={ballot.error ?? 'Could not load your ballot.'} onRetry={hub.retry} />);
   if (offices.length === 0) {
     return ballot.status === 'loading'

@@ -35,7 +35,9 @@ public final class PublicPaths {
             "/auth/recovery/confirm-otp",
             "/auth/recovery/confirm-biometric",
             "/auth/recovery/complete",
+            "/geo/lgas",
             "/live-results",
+            "/ws",
             "/swagger-ui.html",
             "/v3/api-docs",
             "/v3/api-docs/swagger-config"
@@ -46,6 +48,7 @@ public final class PublicPaths {
     /** Prefixes that do not require authentication. */
     public static final List<String> PUBLIC_PREFIXES = List.of(
             "/live-results/",
+            "/ws/",
             "/swagger-ui/",
             "/webjars/",
             "/uploads/candidate-photos/",

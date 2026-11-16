@@ -1,128 +1,11 @@
-#spring:
-#  application:
-#    name: ballot-service
-#
-#  datasource:
-#    url: ${BALLOT_DB_URL:jdbc:postgresql://localhost:5432/ballot}
-#    username: ${BALLOT_DB_USER:postgres}
-#    password: ${BALLOT_DB_PASSWORD:adedeji1127}
-#    driver-class-name: org.postgresql.Driver
-#    hikari:
-#      maximum-pool-size: 10
-#      minimum-idle: 2
-#      connection-timeout: 5000
-#
-#  jpa:
-#    hibernate:
-#      ddl-auto: validate
-#    open-in-view: false
-#    properties:
-#      hibernate:
-#        jdbc:
-#          time_zone: UTC
-#        format_sql: false
-#    show-sql: false
-#
-#  flyway:
-#    enabled: true
-#    locations: classpath:db/migration
-#    baseline-on-migrate: false
-#
-#  kafka:
-#    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
-#    producer:
-#      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-#      value-serializer: org.apache.kafka.common.serialization.StringSerializer
-#      acks: all
-#      retries: 3
-#      properties:
-#        enable.idempotence: true
-#        max.in.flight.requests.per.connection: 5
-#
-#server:
-#  port: ${BALLOT_PORT:8087}
-#  error:
-#    include-message: never
-#    include-stacktrace: never
-#    include-binding-errors: never
-#
-#management:
-#  endpoints:
-#    web:
-#      exposure:
-#        include: health,info
-#  endpoint:
-#    health:
-#      probes:
-#        enabled: true
-#
-#springdoc:
-#  api-docs:
-#    enabled: true
-#  swagger-ui:
-#    enabled: true
-#  server-url: http://localhost:8080
-#  default-consumes-media-type: application/json
-#  default-produces-media-type: application/json
-#
-#app:
-#  services:
-#    voter:
-#      base-url: ${VOTER_SERVICE_URL:http://localhost:8086}
-#      timeout: PT5S
-#    election:
-#      base-url: ${ELECTION_SERVICE_URL:http://localhost:8084}
-#      timeout: PT5S
-#  crypto:
-#    aes-key: ${BALLOT_AES_KEY:}
-#  outbox:
-#    poll-interval-ms: 1000
-#    batch-size: 100
-#    max-attempts: 10
-#
-#logging:
-#  level:
-#    root: INFO
-#    com.votingapp: INFO
-#    org.hibernate.SQL: WARN
-#    org.springframework.orm.jpa: WARN
-#    org.apache.kafka: WARN
-#
-#---
-## Development profile: Swagger UI enabled, more verbose logging.
-#spring:
-#  config:
-#    activate:
-#      on-profile: dev
-#
-#springdoc:
-#  api-docs:
-#    enabled: true
-#  swagger-ui:
-#    enabled: true
-#    path: /swagger-ui.html
-#  packages-to-scan: com.votingapp.ballot.controller
-#
-#logging:
-#  level:
-#    com.votingapp: DEBUG
-#    org.hibernate.SQL:
-
-
-
-
-
-# ============================================================
-# BASE CONFIG — profile-agnostic
-# ============================================================
 spring:
   application:
     name: ballot-service
 
-  profiles:
-    active: ${SPRING_PROFILES_ACTIVE:local}
-
   datasource:
+    url: ${BALLOT_DB_URL:jdbc:postgresql://localhost:5432/ballot}
+    username: ${BALLOT_DB_USER:postgres}
+    password: ${BALLOT_DB_PASSWORD:adedeji1127}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -155,9 +38,20 @@ spring:
       properties:
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
+    consumer:
+      group-id: ballot-service
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: 50
+      properties:
+        spring.json.trusted.packages: "com.votingapp.common.events"
+    listener:
+      ack-mode: manual_immediate
 
 server:
-  port: ${PORT:${BALLOT_PORT:8087}}
+  port: ${BALLOT_PORT:8087}
   error:
     include-message: never
     include-stacktrace: never
@@ -178,7 +72,7 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
-  server-url: ${GATEWAY_URL:http://localhost:8080}
+  server-url: http://localhost:8080
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
 
@@ -205,19 +99,12 @@ logging:
     org.springframework.orm.jpa: WARN
     org.apache.kafka: WARN
 
-# ============================================================
-# LOCAL PROFILE — Docker Compose on your machine
-# ============================================================
 ---
+# Development profile: Swagger UI enabled, more verbose logging.
 spring:
   config:
     activate:
-      on-profile: local
-
-  datasource:
-    url: jdbc:postgresql://localhost:5432/ballot
-    username: ${POSTGRES_USER:postgres}
-    password: ${POSTGRES_PASSWORD}
+      on-profile: dev
 
 springdoc:
   api-docs:
@@ -231,41 +118,3 @@ logging:
   level:
     com.votingapp: DEBUG
     org.hibernate.SQL: DEBUG
-
-# ============================================================
-# PRODUCTION PROFILE — Render + Supabase
-# ============================================================
----
-spring:
-  config:
-    activate:
-      on-profile: production
-
-  datasource:
-    url: ${SUPABASE_DB_URL}
-    username: ${SUPABASE_DB_USER}
-    password: ${SUPABASE_DB_PASSWORD}
-    hikari:
-      maximum-pool-size: 5
-      minimum-idle: 1
-      connection-timeout: 30000
-
-  flyway:
-    schemas: ballot
-    default-schema: ballot
-
-  jpa:
-    properties:
-      hibernate:
-        default_schema: ballot
-
-springdoc:
-  api-docs:
-    enabled: false
-  swagger-ui:
-    enabled: false
-
-logging:
-  level:
-    root: WARN
-    com.votingapp: INFO

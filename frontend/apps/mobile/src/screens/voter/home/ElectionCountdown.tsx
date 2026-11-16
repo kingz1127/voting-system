@@ -4,7 +4,8 @@ import type { ElectionCycleResponse } from '../../../api/types.hub';
 import { Icon } from '../../../components/Icon';
 import { useCountdown } from '../../../hooks/useCountdown';
 import { colors } from '../../../theme';
-import { formatDateTime } from '../../../utils/format';
+import { formatDate, formatDateTime } from '../../../utils/format';
+import { resultsAvailableUntil } from '../../../utils/retention';
 
 function Tile({ value, label, tone }: { value: number; label: string; tone: string }) {
   return (
@@ -27,7 +28,8 @@ export function ElectionCountdown({ cycle }: { cycle: ElectionCycleResponse }) {
   const active = cycle.status === 'ACTIVE';
   const target = cycle.status === 'CLOSED' ? null : active ? cycle.endDateTime : cycle.startDateTime;
   const c = useCountdown(target);
-  const pill = PILL[cycle.status];
+  const forced = cycle.status === 'CLOSED' && cycle.closureKind === 'FORCED';
+  const pill = forced ? { label: 'FORCE-CLOSED', fg: colors.danger, bg: colors.dangerSubtle } : PILL[cycle.status];
 
   return (
     <View style={{ padding: 16, gap: 12, borderRadius: 16, backgroundColor: colors.surfaceRaised }}>
@@ -55,12 +57,20 @@ export function ElectionCountdown({ cycle }: { cycle: ElectionCycleResponse }) {
           </Text>
           {c.done && <Text style={{ color: colors.secondary, fontSize: 12 }}>Time is up. Pull down to refresh the status.</Text>}
         </>
+      ) : forced ? (
+        <View accessibilityRole="alert" style={{ gap: 6, padding: 12, borderRadius: 12, backgroundColor: colors.dangerSubtle }}>
+          <Text style={{ color: colors.danger, fontSize: 14, fontWeight: '800' }}>Closed early by a Super Admin</Text>
+          <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>
+            {`${formatDateTime(cycle.closedAt ?? cycle.endDateTime)}${cycle.closeReason ? ` · ${cycle.closeReason}` : ''}`}
+          </Text>
+          <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>
+            All votes, results and candidates for this election were withdrawn.
+          </Text>
+        </View>
       ) : (
         <View style={{ gap: 4 }}>
           <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>Voting closed {formatDateTime(cycle.closedAt ?? cycle.endDateTime)}</Text>
-          {cycle.closureKind === 'FORCED' && !!cycle.closeReason && (
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>Closed early: {cycle.closeReason}</Text>
-          )}
+          <Text style={{ color: colors.textMuted, fontSize: 13 }}>Results available until {formatDate(resultsAvailableUntil(cycle).toISOString())}</Text>
         </View>
       )}
     </View>

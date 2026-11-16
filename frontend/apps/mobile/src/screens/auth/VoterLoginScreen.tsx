@@ -119,7 +119,16 @@ export function VoterLoginScreen({ navigation }: Props) {
       dispatch(sessionStarted(user));
     } catch (err) {
       const n = normalizeApiError(err);
-      if (n.status === 409 && n.existingSessionId) {
+      if (n.status === 409 && n.fieldErrors?.forceAllowed === 'false') {
+        // Voter / Super Admin: another device is active and cannot be taken over.
+        const secs = Number(n.fieldErrors.retryAfterSeconds);
+        const mins = Number.isFinite(secs) && secs > 0 ? Math.max(1, Math.ceil(secs / 60)) : null;
+        setFormError(
+          `This account is already signed in on another device. Sign out there first${
+            mins ? `, or try again in about ${mins} minute${mins === 1 ? '' : 's'}` : ''
+          }.`,
+        );
+      } else if (n.status === 409 && n.existingSessionId) {
         Alert.alert(
           'Already signed in elsewhere',
           'This account is active on another device. Sign out the other device and continue here?',

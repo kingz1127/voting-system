@@ -1,18 +1,21 @@
 import React, { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import type { LiveMode } from '../hooks/useLiveTally';
 import { colors } from '../theme';
 
-const META: Record<LiveMode, { label: string; fg: string; bg: string; pulse: boolean }> = {
+export type BadgeMode = 'live' | 'final' | 'hidden' | 'withdrawn' | 'expired' | 'finalising' | 'offline';
+
+const META: Record<BadgeMode, { label: string; fg: string; bg: string; pulse: boolean }> = {
   live: { label: 'LIVE', fg: colors.primary, bg: colors.successSubtle, pulse: true },
-  polling: { label: 'AUTO-REFRESH 5s', fg: colors.tertiary, bg: colors.successSubtle, pulse: true },
-  final: { label: 'FINAL', fg: colors.textMuted, bg: colors.surfaceHigh, pulse: false },
-  paused: { label: 'NOT STARTED', fg: colors.secondary, bg: colors.warningSubtle, pulse: false },
+  final: { label: 'FINAL RESULTS', fg: colors.primary, bg: colors.successSubtle, pulse: false },
+  hidden: { label: 'HIDDEN UNTIL CLOSE', fg: colors.secondary, bg: colors.warningSubtle, pulse: false },
+  withdrawn: { label: 'WITHDRAWN', fg: colors.danger, bg: colors.dangerSubtle, pulse: false },
+  expired: { label: 'WINDOW ENDED', fg: colors.textMuted, bg: colors.surfaceHigh, pulse: false },
+  finalising: { label: 'PUBLISHING…', fg: colors.tertiary, bg: colors.successSubtle, pulse: true },
   offline: { label: 'OFFLINE', fg: colors.danger, bg: colors.dangerSubtle, pulse: false },
 };
 
-export function LiveBadge({ mode }: { mode: LiveMode }) {
+export function LiveBadge({ mode }: { mode: BadgeMode }) {
   const m = META[mode];
   const reduce = useReducedMotion();
   const o = useSharedValue(1);

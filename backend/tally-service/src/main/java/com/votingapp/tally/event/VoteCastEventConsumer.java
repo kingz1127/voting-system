@@ -2,6 +2,7 @@ package com.votingapp.tally.event;
 
 import com.votingapp.common.constants.KafkaTopics;
 import com.votingapp.common.events.VoteCastEvent;
+import com.votingapp.tally.service.ElectionWipeGuard;
 import com.votingapp.tally.service.TallyAggregationService;
 import com.votingapp.tally.service.VoteDecryptionService;
 import org.slf4j.Logger;
@@ -31,9 +32,11 @@ public class VoteCastEventConsumer {
     private static final Logger log = LoggerFactory.getLogger(VoteCastEventConsumer.class);
 
     private final TallyAggregationService aggregation;
+    private final ElectionWipeGuard wipeGuard;
 
-    public VoteCastEventConsumer(TallyAggregationService aggregation) {
+    public VoteCastEventConsumer(TallyAggregationService aggregation, ElectionWipeGuard wipeGuard) {
         this.aggregation = aggregation;
+        this.wipeGuard = wipeGuard;
     }
 
     @KafkaListener(
@@ -42,6 +45,13 @@ public class VoteCastEventConsumer {
     )
     public void onVoteCast(VoteCastEvent event, Acknowledgment ack) {
         try {
+            if (wipeGuard.isWiped(event.electionCycleId())) {
+                // The cycle was force-closed and wiped: drop in-flight votes instead of recounting them.
+                log.warn("Dropping vote for wiped cycle {} (ballotToken={})",
+                        event.electionCycleId(), event.ballotToken());
+                ack.acknowledge();
+                return;
+            }
             boolean counted = aggregation.processVote(event);
             if (counted) {
                 log.info("Vote counted: ballotToken={} office={} cycle={}",

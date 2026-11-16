@@ -1,202 +1,3 @@
-#spring:
-#  application:
-#    name: api-gateway
-#
-#  cloud:
-#    gateway:
-#      globalcors:
-#        cors-configurations:
-#          '[/**]':
-#            allowedOrigins:
-#              - "http://localhost:3000"       # Vite default
-#              - "http://localhost:5173"       # Vite alternate
-#              - "http://localhost:19006"      # Expo web
-#              - "http://localhost:8081"       # Metro bundler (if RN web)
-#            allowedMethods:
-#              - GET
-#              - POST
-#              - PUT
-#              - PATCH
-#              - DELETE
-#              - OPTIONS
-#            allowedHeaders:
-#              - "*"
-#            exposedHeaders:
-#              - "X-Correlation-Id"
-#              - "Retry-After"
-#            allowCredentials: false
-#            maxAge: 3600
-#
-#      routes:
-#        # --- Swagger aggregation routes ---
-#        - id: auth-service-docs
-#          uri: ${AUTH_SERVICE_URL:http://localhost:8083}
-#          predicates:
-#            - Path=/auth-service/v3/api-docs
-#          filters:
-#            - RewritePath=/auth-service/v3/api-docs, /v3/api-docs
-#            - PreserveHostHeader
-#
-#        - id: election-service-docs
-#          uri: ${ELECTION_SERVICE_URL:http://localhost:8084}
-#          predicates:
-#            - Path=/election-service/v3/api-docs
-#          filters:
-#            - RewritePath=/election-service/v3/api-docs, /v3/api-docs
-#            - PreserveHostHeader
-#
-#        - id: voter-service-docs
-#          uri: ${VOTER_SERVICE_URL:http://localhost:8086}
-#          predicates:
-#            - Path=/voter-service/v3/api-docs
-#          filters:
-#            - RewritePath=/voter-service/v3/api-docs, /v3/api-docs
-#            - PreserveHostHeader
-#
-#        - id: ballot-service-docs
-#          uri: ${BALLOT_SERVICE_URL:http://localhost:8087}
-#          predicates:
-#            - Path=/ballot-service/v3/api-docs
-#          filters:
-#            - RewritePath=/ballot-service/v3/api-docs, /v3/api-docs
-#            - PreserveHostHeader
-#
-#        - id: tally-service-docs
-#          uri: ${TALLY_SERVICE_URL:http://localhost:8088}
-#          predicates:
-#            - Path=/tally-service/v3/api-docs
-#          filters:
-#            - RewritePath=/tally-service/v3/api-docs, /v3/api-docs
-#            - PreserveHostHeader
-#
-#        - id: notification-service-docs
-#          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8090}
-#          predicates:
-#            - Path=/notification-service/v3/api-docs
-#          filters:
-#            - RewritePath=/notification-service/v3/api-docs, /v3/api-docs
-#            - PreserveHostHeader
-#
-#        # --- Business routes ---
-#        - id: identity-routes-in-auth-service
-#          uri: ${AUTH_SERVICE_URL:http://localhost:8083}
-#          predicates:
-#            - Path=/identity/**
-#
-#        - id: auth-service
-#          uri: ${AUTH_SERVICE_URL:http://localhost:8083}
-#          predicates:
-#            - Path=/auth/**, /admin/**
-#
-#        - id: election-service
-#          uri: ${ELECTION_SERVICE_URL:http://localhost:8084}
-#          predicates:
-#            - Path=/elections/**, /offices/**, /parties/**, /candidates/**, /uploads/**
-#
-#        - id: voter-service
-#          uri: ${VOTER_SERVICE_URL:http://localhost:8086}
-#          predicates:
-#            - Path=/voters/**
-#
-#        - id: ballot-service
-#          uri: ${BALLOT_SERVICE_URL:http://localhost:8087}
-#          predicates:
-#            - Path=/ballot/**, /votes/**
-#
-#        - id: tally-service
-#          uri: ${TALLY_SERVICE_URL:http://localhost:8088}
-#          predicates:
-#            - Path=/tally/**
-#
-#        # Live results are now served directly from tally-service
-#        - id: live-results-service
-#          uri: ${TALLY_SERVICE_URL:http://localhost:8088}
-#          predicates:
-#            - Path=/live-results/**, /ws/**
-#
-#        - id: notification-service
-#          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8090}
-#          predicates:
-#            - Path=/notifications/**
-#
-#        - id: audit-service
-#          uri: ${AUDIT_SERVICE_URL:http://localhost:8091}
-#          predicates:
-#            - Path=/audit/**
-#
-#  data:
-#    redis:
-#      host: ${REDIS_HOST:localhost}
-#      port: ${REDIS_PORT:6379}
-#      timeout: 2000ms
-#
-#app:
-#  jwt:
-#    secret: ${JWT_SIGNING_KEY:}
-#    issuer: votingapp-auth
-#  rate-limit:
-#    anonymous-per-ip-per-minute: ${RATE_LIMIT_ANON_PER_IP:60}
-#    authenticated-per-user-per-minute: ${RATE_LIMIT_AUTH_PER_USER:120}
-#    login-per-ip-per-minute: ${RATE_LIMIT_LOGIN_PER_IP:10}
-#
-#server:
-#  port: ${GATEWAY_PORT:8080}
-#  error:
-#    include-message: never
-#    include-stacktrace: never
-#
-#management:
-#  endpoints:
-#    web:
-#      exposure:
-#        include: health,info,gateway
-#  endpoint:
-#    health:
-#      probes:
-#        enabled: true
-#    gateway:
-#      enabled: true
-#
-#logging:
-#  level:
-#    root: INFO
-#    com.votingapp.gateway: INFO
-#    org.springframework.cloud.gateway: INFO
-#
-#---
-#spring:
-#  config:
-#    activate:
-#      on-profile: dev
-#
-#springdoc:
-#  swagger-ui:
-#    enabled: true
-#    path: /swagger-ui.html
-#    urls:
-#      - name: auth-service
-#        url: /auth-service/v3/api-docs
-#      - name: election-service
-#        url: /election-service/v3/api-docs
-#      - name: voter-service
-#        url: /voter-service/v3/api-docs
-#      - name: ballot-service
-#        url: /ballot-service/v3/api-docs
-#      - name: tally-service
-#        url: /tally-service/v3/api-docs
-#      - name: notification-service
-#        url: /notification-service/v3/api-docs
-#      - name: audit-service
-#        url: /audit-service/v3/api-docs
-#
-#logging:
-#  level:
-#    com.votingapp.gateway: DEBUG
-#    org.springframework.cloud.gateway: DEBUG
-
-
-
-
 spring:
   application:
     name: api-gateway
@@ -206,7 +7,11 @@ spring:
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://localhost:19006,http://localhost:8081}
+            allowedOrigins:
+              - "http://localhost:3000"       # Vite default
+              - "http://localhost:5173"       # Vite alternate
+              - "http://localhost:19006"      # Expo web
+              - "http://localhost:8081"       # Metro bundler (if RN web)
             allowedMethods:
               - GET
               - POST
@@ -272,6 +77,14 @@ spring:
             - RewritePath=/notification-service/v3/api-docs, /v3/api-docs
             - PreserveHostHeader
 
+        - id: audit-service-docs
+          uri: ${AUDIT_SERVICE_URL:http://localhost:8091}
+          predicates:
+            - Path=/audit-service/v3/api-docs
+          filters:
+            - RewritePath=/audit-service/v3/api-docs, /v3/api-docs
+            - PreserveHostHeader
+
         # --- Business routes ---
         - id: identity-routes-in-auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:8083}
@@ -296,15 +109,24 @@ spring:
         - id: ballot-service
           uri: ${BALLOT_SERVICE_URL:http://localhost:8087}
           predicates:
-            - Path=/ballot/**, /votes/**
+            - Path=/ballot/**, /votes/**, /geo/**
 
         - id: tally-service
           uri: ${TALLY_SERVICE_URL:http://localhost:8088}
           predicates:
             - Path=/tally/**
 
+        # Live results run in their OWN service (live-results-service, port 8089).
+        # WebSocket upgrade requests need a ws:// route; SockJS HTTP fallbacks and
+        # the REST snapshot use the http route below. Order matters: ws first.
+        - id: live-results-ws
+          uri: ${LIVE_RESULTS_WS_URL:ws://localhost:8089}
+          predicates:
+            - Path=/ws/**
+            - Header=Upgrade, websocket
+
         - id: live-results-service
-          uri: ${TALLY_SERVICE_URL:http://localhost:8088}
+          uri: ${LIVE_RESULTS_SERVICE_URL:http://localhost:8089}
           predicates:
             - Path=/live-results/**, /ws/**
 
@@ -334,7 +156,7 @@ app:
     login-per-ip-per-minute: ${RATE_LIMIT_LOGIN_PER_IP:10}
 
 server:
-  port: ${PORT:${GATEWAY_PORT:8080}}
+  port: ${GATEWAY_PORT:8080}
   error:
     include-message: never
     include-stacktrace: never
@@ -358,7 +180,6 @@ logging:
     org.springframework.cloud.gateway: INFO
 
 ---
-# ===== LOCAL / DEV PROFILE =====
 spring:
   config:
     activate:
@@ -388,19 +209,3 @@ logging:
   level:
     com.votingapp.gateway: DEBUG
     org.springframework.cloud.gateway: DEBUG
-
----
-# ===== PRODUCTION PROFILE (Render) =====
-spring:
-  config:
-    activate:
-      on-profile: production
-
-springdoc:
-  swagger-ui:
-    enabled: false
-
-logging:
-  level:
-    root: WARN
-    com.votingapp.gateway: INFO
