@@ -1,0 +1,128 @@
+name: CI/CD - Deploy to Render
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  # ============================================================
+  # Job 1: Detect which services have changes
+  # ============================================================
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api-gateway: ${{ steps.filter.outputs.api-gateway }}
+      auth-service: ${{ steps.filter.outputs.auth-service }}
+      election-service: ${{ steps.filter.outputs.election-service }}
+      voter-service: ${{ steps.filter.outputs.voter-service }}
+      ballot-service: ${{ steps.filter.outputs.ballot-service }}
+      tally-service: ${{ steps.filter.outputs.tally-service }}
+      notification-service: ${{ steps.filter.outputs.notification-service }}
+      audit-service: ${{ steps.filter.outputs.audit-service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api-gateway:
+              - 'api-gateway/**'
+              - 'votingapp-common/**'
+              - 'pom.xml'
+            auth-service:
+              - 'auth-service/**'
+              - 'votingapp-common/**'
+              - 'pom.xml'
+            election-service:
+              - 'election-service/**'
+              - 'votingapp-common/**'
+              - 'pom.xml'
+            voter-service:
+              - 'voter-service/**'
+              - 'votingapp-common/**'
+              - 'pom.xml'
+            ballot-service:
+              - 'ballot-service/**'
+              - 'votingapp-common/**'
+              - 'pom.xml'
+            tally-service:
+              - 'tally-service/**'
+              - 'votingapp-common/**'
+              - 'pom.xml'
+            notification-service:
+              - 'notification-service/**'
+              - 'votingapp-common/**'
+              - 'pom.xml'
+            audit-service:
+              - 'audit-service/**'
+              - 'votingapp-common/**'
+              - 'pom.xml'
+
+  # ============================================================
+  # Job 2: Deploy changed services one by one (each independent)
+  # ============================================================
+  deploy-api-gateway:
+    needs: changes
+    if: needs.changes.outputs.api-gateway == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_API_GATEWAY }}"
+
+  deploy-auth-service:
+    needs: changes
+    if: needs.changes.outputs.auth-service == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_AUTH_SERVICE }}"
+
+  deploy-election-service:
+    needs: changes
+    if: needs.changes.outputs.election-service == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_ELECTION_SERVICE }}"
+
+  deploy-voter-service:
+    needs: changes
+    if: needs.changes.outputs.voter-service == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_VOTER_SERVICE }}"
+
+  deploy-ballot-service:
+    needs: changes
+    if: needs.changes.outputs.ballot-service == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_BALLOT_SERVICE }}"
+
+  deploy-tally-service:
+    needs: changes
+    if: needs.changes.outputs.tally-service == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_TALLY_SERVICE }}"
+
+  deploy-notification-service:
+    needs: changes
+    if: needs.changes.outputs.notification-service == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_NOTIFICATION_SERVICE }}"
+
+  deploy-audit-service:
+    needs: changes
+    if: needs.changes.outputs.audit-service == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_AUDIT_SERVICE }}"
