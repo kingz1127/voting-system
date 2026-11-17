@@ -21,8 +21,10 @@ export const ballotVoteApi = {
    * Short timeout so network uncertainty surfaces fast. NEVER auto-retry:
    * on timeout the caller must re-check GET /ballot/me (hasVoted) instead.
    */
-  async castVote(body: VoteCastRequest): Promise<VoteCastResponse> {
-    const { data } = await api.post<VoteCastResponse>('/votes', body, { timeout: 15_000 });
+  async castVote(body: VoteCastRequest, geoPass?: string | null): Promise<VoteCastResponse> {
+    // X-Geo-Pass is required by the server while location checks are enforced.
+    const headers = geoPass ? { 'X-Geo-Pass': geoPass } : undefined;
+    const { data } = await api.post<VoteCastResponse>('/votes', body, { timeout: 15_000, headers });
     return data;
   },
 };

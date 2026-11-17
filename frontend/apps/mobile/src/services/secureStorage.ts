@@ -175,3 +175,14 @@ export const receiptStore = {
     await Keychain.setGenericPassword('receipts', JSON.stringify(all), { service: receiptService(profileId) });
   },
 };
+
+/** The voter agreed to the location check explanation once; kept so the sheet is not shown on every vote. */
+const GEO_CONSENT_SERVICE = 'ng.nv.geoConsent';
+export const geoConsent = {
+  async isGiven(): Promise<boolean> {
+    return !!(await Keychain.getGenericPassword({ service: GEO_CONSENT_SERVICE }));
+  },
+  async give(): Promise<void> {
+    await Keychain.setGenericPassword('geo', '1', { service: GEO_CONSENT_SERVICE });
+  },
+};

@@ -1,12 +1,11 @@
 /**
- * !! VERIFY AGAINST com.votingapp.common.enums.NigerianState !!
- * That enum was not in the files provided. Only LAGOS and ABIA are confirmed
- * from your code; the rest follow the standard UPPER_SNAKE naming. If any
- * value differs (e.g. FCT vs ABUJA), fix it here: this is the only place.
+ * Verified against com.votingapp.common.enums.NigerianState (37 values).
+ * Batch 3 guessed `FCT`; the real value is `FCT_ABUJA`, so registration from
+ * the FCT was being rejected until this fix.
  */
 export const NIGERIAN_STATES = [
   'ABIA', 'ADAMAWA', 'AKWA_IBOM', 'ANAMBRA', 'BAUCHI', 'BAYELSA', 'BENUE', 'BORNO',
-  'CROSS_RIVER', 'DELTA', 'EBONYI', 'EDO', 'EKITI', 'ENUGU', 'FCT', 'GOMBE', 'IMO',
+  'CROSS_RIVER', 'DELTA', 'EBONYI', 'EDO', 'EKITI', 'ENUGU', 'FCT_ABUJA', 'GOMBE', 'IMO',
   'JIGAWA', 'KADUNA', 'KANO', 'KATSINA', 'KEBBI', 'KOGI', 'KWARA', 'LAGOS', 'NASARAWA',
   'NIGER', 'OGUN', 'ONDO', 'OSUN', 'OYO', 'PLATEAU', 'RIVERS', 'SOKOTO', 'TARABA',
   'YOBE', 'ZAMFARA',
@@ -15,7 +14,7 @@ export const NIGERIAN_STATES = [
 export type NigerianState = (typeof NIGERIAN_STATES)[number];
 
 export function stateLabel(s: string): string {
-  if (s === 'FCT') return 'FCT (Abuja)';
+  if (s === 'FCT_ABUJA') return 'FCT (Abuja)';
   return s
     .split('_')
     .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
