@@ -38,17 +38,6 @@ spring:
       properties:
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
-    consumer:
-      group-id: ballot-service
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      auto-offset-reset: earliest
-      enable-auto-commit: false
-      max-poll-records: 50
-      properties:
-        spring.json.trusted.packages: "com.votingapp.common.events"
-    listener:
-      ack-mode: manual_immediate
 
 server:
   port: ${BALLOT_PORT:8087}
@@ -90,6 +79,26 @@ app:
     poll-interval-ms: 1000
     batch-size: 100
     max-attempts: 10
+  geo:
+    # Master switch. false = no location checks (development). true = every vote needs a location pass,
+    # and the service refuses to start unless the settings below are complete.
+    enforcement: ${GEO_ENFORCEMENT:false}
+    pass-secret: ${GEO_PASS_SECRET:}              # 32+ random characters; required when enforcement=true
+    pass-ttl: PT5M
+    max-accuracy-m: 500                            # a weaker fix is refused with "try again". 500 m suits indoor / Wi-Fi fixes;
+                                                   # the fix's own error radius is added to the edge tolerance anyway
+    max-fix-age: PT2M
+    border-buffer-m: 300                           # tolerance on LGA / state edges (datasets are simplified)
+    country-buffer-m: 5000                         # tolerance on the (coarser) country outline
+    country-code: NG
+    trusted-proxies: ${GEO_TRUSTED_PROXIES:1}      # 1 = only the API gateway sits in front of this service
+    geoip-db-path: ${GEOIP_DB_PATH:}               # GeoLite2-Country.mmdb (free, MaxMind account required)
+    require-ip-database: ${GEO_REQUIRE_IP_DATABASE:true}
+    tor-exit-list-path: ${TOR_EXIT_LIST_PATH:}     # one IP per line
+    datacenter-cidrs-path: ${DATACENTER_CIDRS_PATH:}   # one CIDR per line (hosting / VPN ranges)
+    list-reload-interval-ms: 3600000               # re-read the two list files hourly (no restart needed)
+    boundaries-dir: ${GEO_BOUNDARIES_DIR:}         # optional override of classpath:geo/
+    allow-private-ip: ${GEO_ALLOW_PRIVATE_IP:false}    # development only
 
 logging:
   level:

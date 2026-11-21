@@ -11,17 +11,19 @@ import { ScreenBackground } from '../../components/ScreenBackground';
 import { useVoterHub } from '../../hooks/useVoterHub';
 import { initials } from '../../utils/format';
 import type { VoterStackParamList } from '../../navigation/VoterStack';
+import { AuditScreen } from './AuditScreen';
 import { BallotScreen } from './BallotScreen';
 import { LiveResultsScreen } from './LiveResultsScreen';
 import { VoterHubScreen } from './home/VoterHubScreen';
 
 type Props = NativeStackScreenProps<VoterStackParamList, 'VoterHome'>;
-type TabKey = 'home' | 'ballot' | 'results';
+type TabKey = 'home' | 'ballot' | 'results' | 'audit';
 
 const TABS: TabItem<TabKey>[] = [
   { key: 'home', label: 'Home/Card', icon: 'badge' },
   { key: 'ballot', label: 'Ballot', icon: 'how_to_vote' },
   { key: 'results', label: 'Live Results', icon: 'analytics' },
+  { key: 'audit', label: 'Audit', icon: 'lock_reset' },
 ];
 
 export function VoterHomeScreen(props: Props) {
@@ -71,6 +73,7 @@ export function VoterHomeScreen(props: Props) {
         {pane('home', <VoterHubScreen hub={hub} onGoToBallot={() => go('ballot')} onGoToResults={() => go('results')} />)}
         {pane('ballot', <BallotScreen hub={hub} onVoteCast={hub.reload} />)}
         {pane('results', <LiveResultsScreen hub={hub} visible={active === 'results'} />)}
+        {pane('audit', <AuditScreen hub={hub} visible={active === 'audit'} />)}
       </View>
       <BottomTabBar tabs={TABS} active={active} onChange={go} />
     </ScreenBackground>

@@ -40,6 +40,20 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
+        <!-- Location check: point-in-polygon against country / state / LGA boundaries -->
+        <dependency>
+            <groupId>org.locationtech.jts</groupId>
+            <artifactId>jts-core</artifactId>
+            <version>1.20.0</version>
+        </dependency>
+
+        <!-- Location check: OFFLINE IP -> country (MaxMind GeoLite2-Country .mmdb file) -->
+        <dependency>
+            <groupId>com.maxmind.geoip2</groupId>
+            <artifactId>geoip2</artifactId>
+            <version>4.2.0</version>
+        </dependency>
+
         <!-- Spring Security (gateway-header auth, same pattern as other services) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

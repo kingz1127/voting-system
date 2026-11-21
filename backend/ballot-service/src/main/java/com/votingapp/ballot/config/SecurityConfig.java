@@ -53,6 +53,11 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
+                        // LGA names for the registration picker: public reference data (registration happens before login)
+                        .requestMatchers(HttpMethod.GET, "/geo/lgas").permitAll()
+
+                        .requestMatchers(HttpMethod.POST, "/votes/geo-check").hasRole("VOTER")
+                        .requestMatchers(HttpMethod.GET, "/votes/geo-policy").hasRole("VOTER")
                         .requestMatchers(HttpMethod.POST, "/votes").hasRole("VOTER")
                         .requestMatchers(HttpMethod.GET, "/ballot/me").hasRole("VOTER")
 

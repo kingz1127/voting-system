@@ -22,6 +22,12 @@
             <artifactId>votingapp-common</artifactId>
         </dependency>
 
+        <!-- Kafka: transactional outbox publishes election.status-changed + audit.log -->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
+
         <!-- Spring Boot web stack -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -1,6 +1,7 @@
 package com.votingapp.ballot.exception;
 
 import com.votingapp.ballot.client.ElectionServiceClient;
+import com.votingapp.ballot.geo.GeoPassRequiredException;
 import com.votingapp.ballot.client.VoterServiceClient;
 import com.votingapp.ballot.service.VoteCastingService;
 import com.votingapp.common.dto.ApiErrorResponse;
@@ -68,6 +69,14 @@ public class GlobalExceptionHandler {
         String title = status.getReasonPhrase();
         String detail = ex.getReason() != null ? ex.getReason() : title;
         return build(status, title, detail, req, Map.of());
+    }
+
+    @Hidden
+    @ExceptionHandler(GeoPassRequiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleGeoPass(GeoPassRequiredException ex, HttpServletRequest req) {
+        // errors.code tells the app which step to redo: GEO_PASS_REQUIRED / _INVALID / _EXPIRED
+        return build(HttpStatus.FORBIDDEN, "Location check required", ex.getMessage(), req,
+                Map.of("code", ex.code()));
     }
 
     @Hidden

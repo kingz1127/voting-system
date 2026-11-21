@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -33,6 +34,16 @@ public class DeviceSessionServiceImpl implements DeviceSessionService {
     private final StringRedisTemplate redis;
     private final Clock clock;
     private final Duration sessionTtl;
+
+    private static final String LOGIN_LOCK_PREFIX = "auth:login-lock:";
+
+    /** Roles that may NOT be signed in on two devices at once. Field-injected so the constructor is unchanged. */
+    @Value("${app.session.single-device-roles:VOTER,SUPER_ADMIN}")
+    private List<String> singleDeviceRoles = List.of("VOTER", "SUPER_ADMIN");
+
+    /** An account with no session activity for this long no longer blocks a new device. */
+    @Value("${app.session.active-window:PT1H}")
+    private Duration activeWindow = Duration.ofHours(1);
 
     public DeviceSessionServiceImpl(StringRedisTemplate redis,
                                     Clock clock,
@@ -87,6 +98,53 @@ public class DeviceSessionServiceImpl implements DeviceSessionService {
 
         log.debug("Session created: sessionId={} userId={}", sessionId, userId);
         return sessionId;
+    }
+
+    @Override
+    public UUID createSession(UUID userId,
+                              String deviceId,
+                              String refreshTokenHash,
+                              String ipHash,
+                              boolean forceLogout,
+                              String role) {
+        boolean strict = role != null && singleDeviceRoles.contains(role);
+        if (!strict) {
+            return createSession(userId, deviceId, refreshTokenHash, ipHash, forceLogout);
+        }
+        requireNonNull(userId, "userId");
+        requireNonBlank(deviceId, "deviceId");
+
+        // Two phones submitting at the same moment must not both pass the check below.
+        String lockKey = LOGIN_LOCK_PREFIX + userId;
+        Boolean locked = redis.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(10));
+        if (!Boolean.TRUE.equals(locked)) {
+            throw new ActiveSessionExistsException(findActiveSessionIdForUser(userId).orElse(null), false, 5L);
+        }
+        try {
+            Optional<UUID> existingId = findActiveSessionIdForUser(userId);
+            if (existingId.isPresent()) {
+                Optional<SessionInfo> info = findSession(existingId.get());
+                if (info.isPresent()) {
+                    SessionInfo s = info.get();
+                    boolean sameDevice = s.deviceId().equals(deviceId);
+                    Duration idleFor = Duration.between(Instant.ofEpochMilli(s.lastSeenAtEpochMs()), Instant.now(clock));
+                    boolean idle = idleFor.compareTo(activeWindow) >= 0;
+                    if (!sameDevice && !idle) {
+                        long retryAfter = Math.max(1L, activeWindow.minus(idleFor).getSeconds());
+                        log.warn("Login blocked: user {} is active on another device (session {}), retry in {}s",
+                                userId, s.sessionId(), retryAfter);
+                        throw new ActiveSessionExistsException(s.sessionId(), false, retryAfter);
+                    }
+                    log.info("Replacing session {} for user {} (sameDevice={}, idle={})",
+                            s.sessionId(), userId, sameDevice, idle);
+                    deleteSession(s.sessionId());
+                }
+            }
+            // Nothing blocks any more; the 'true' only clears a stale index entry, if any.
+            return createSession(userId, deviceId, refreshTokenHash, ipHash, true);
+        } finally {
+            redis.delete(lockKey);
+        }
     }
 
     @Override

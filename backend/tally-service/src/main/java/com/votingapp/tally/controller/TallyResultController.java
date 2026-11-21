@@ -2,7 +2,9 @@ package com.votingapp.tally.controller;
 
 import com.votingapp.tally.dto.TallyChainExportResponse;
 import com.votingapp.tally.dto.TallyResponse;
+import com.votingapp.tally.security.RequestContext;
 import com.votingapp.tally.service.HashChainExportService;
+import com.votingapp.tally.service.TallyVisibilityGate;
 import com.votingapp.tally.service.TallyAggregationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -27,13 +29,16 @@ public class TallyResultController {
     private final TallyAggregationService aggregation;
     private final HashChainExportService export;
     private final Clock clock;
+    private final TallyVisibilityGate visibility;
 
     public TallyResultController(TallyAggregationService aggregation,
                                  HashChainExportService export,
-                                 Clock clock) {
+                                 Clock clock,
+                                 TallyVisibilityGate visibility) {
         this.aggregation = aggregation;
         this.export = export;
         this.clock = clock;
+        this.visibility = visibility;
     }
 
     @GetMapping("/{officeId}")
@@ -46,8 +51,11 @@ public class TallyResultController {
                     """
     )
     @ApiResponse(responseCode = "200", description = "Tally")
+    @ApiResponse(responseCode = "403", description = "Counts are hidden until the election closes (when app.tally.hide-counts-before-close=true)")
+    @ApiResponse(responseCode = "410", description = "Election was force-closed; data withdrawn")
     public TallyResponse getTally(@PathVariable UUID officeId,
                                   @RequestParam UUID electionCycleId) {
+        visibility.requireVisible(electionCycleId, RequestContext.requirePrincipal().role());
         TallyAggregationService.TallySnapshot snapshot =
                 aggregation.getTally(electionCycleId, officeId);
         List<TallyResponse.CandidateTally> candidates = snapshot.candidates().stream()
@@ -74,6 +82,7 @@ public class TallyResultController {
     @ApiResponse(responseCode = "200", description = "Chain export")
     public TallyChainExportResponse exportChain(@PathVariable UUID officeId,
                                                 @RequestParam UUID electionCycleId) {
+        visibility.requireVisible(electionCycleId, RequestContext.requirePrincipal().role());
         return export.exportChain(electionCycleId, officeId);
     }
 }

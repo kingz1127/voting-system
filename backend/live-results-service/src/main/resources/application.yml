@@ -61,6 +61,9 @@ app:
     # CLOSED. This is the "results_visibility" policy from the source doc.
     # During open elections, only turnout is broadcast.
     results-visible-before-close: ${LIVE_RESULTS_VISIBLE_BEFORE_CLOSE:false}
+    # After a normal (timed-out) close, snapshots stay available this long.
+    # A force-closed election is wiped immediately and never retained.
+    retention-after-close: ${LIVE_RESULTS_RETENTION_AFTER_CLOSE:P7D}
 
 logging:
   level:

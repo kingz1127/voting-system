@@ -58,7 +58,7 @@ class IpCountryDatabaseTest {
         Path boundaries = Files.createTempDirectory("geo-ip-test");
         Files.writeString(boundaries.resolve("nga-country.geojson"), "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\","
                 + "\"properties\":{\"name\":\"Nigeria\"},\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}}]}");
-        GeoProperties p = new GeoProperties(true, SECRET, Duration.ofMinutes(5), 150, Duration.ofMinutes(2), 300, 5000, "NG", 1,
+        GeoProperties p = new GeoProperties(true, SECRET, Duration.ofMinutes(5), 500, Duration.ofMinutes(2), 300, 5000, "NG", 1,
                 testDatabase().getAbsolutePath(), true, "", "", boundaries.toString(), false);
         UUID voterId = UUID.randomUUID();
         VoterServiceClient.VoterProfileSnapshot voter = new VoterServiceClient.VoterProfileSnapshot(

@@ -101,12 +101,14 @@ public class AuthServiceImpl implements AuthService {
         String refreshToken = generateRefreshToken();
         String refreshHash = sha256Hex(refreshToken);
 
+        // VOTER and SUPER_ADMIN cannot take over another active device (forceLogout is ignored for them).
         UUID sessionId = sessionService.createSession(
                 user.getId(),
                 request.deviceId(),
                 refreshHash,
                 null,
-                request.forceLogout()
+                request.forceLogout(),
+                user.getRole().name()
         );
 
         boolean firstLogin = !user.isFirstLoginCompleted();

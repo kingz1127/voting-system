@@ -3,6 +3,9 @@ package com.votingapp.election.candidate.repository;
 import com.votingapp.election.candidate.entity.Candidate;
 import com.votingapp.election.candidate.enums.CandidateStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.UUID;
@@ -30,4 +33,12 @@ public interface CandidateRepository extends JpaRepository<Candidate, UUID> {
             UUID partyId,
             String name,
             CandidateStatus status);
+
+    /**
+     * Force-close wipe: removes every candidate of the cycle (any status).
+     * Callers must read the photo refs BEFORE calling this.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM Candidate c WHERE c.electionCycleId = :cycleId")
+    int deleteAllByElectionCycle(@Param("cycleId") UUID cycleId);
 }

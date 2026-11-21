@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -118,5 +119,74 @@ class DeviceSessionServiceImplTest {
 
         long after = service.findSession(sessionId).orElseThrow().lastSeenAtEpochMs();
         assertTrue(after >= before);
+    }
+
+    // ---------- single-device rule (VOTER and SUPER_ADMIN) ----------
+
+    @Test
+    void voterOnASecondDeviceIsBlockedEvenWithForceLogout() {
+        UUID userId = UUID.randomUUID();
+        UUID first = service.createSession(userId, "device-1", "hash-1", null, false, "VOTER");
+
+        DeviceSessionService.ActiveSessionExistsException ex =
+                assertThrows(DeviceSessionService.ActiveSessionExistsException.class,
+                        () -> service.createSession(userId, "device-2", "hash-2", null, true, "VOTER"));
+
+        assertFalse(ex.isForceAllowed());
+        assertEquals(first, ex.getExistingSessionId());
+        assertTrue(ex.getRetryAfterSeconds() > 0);
+        assertTrue(service.findSession(first).isPresent(), "the first device must stay signed in");
+        assertEquals(Optional.of(first), service.findActiveSessionIdForUser(userId));
+    }
+
+    @Test
+    void superAdminOnASecondDeviceIsBlockedEvenWithForceLogout() {
+        UUID userId = UUID.randomUUID();
+        service.createSession(userId, "device-1", "hash-1", null, false, "SUPER_ADMIN");
+
+        DeviceSessionService.ActiveSessionExistsException ex =
+                assertThrows(DeviceSessionService.ActiveSessionExistsException.class,
+                        () -> service.createSession(userId, "device-2", "hash-2", null, true, "SUPER_ADMIN"));
+        assertFalse(ex.isForceAllowed());
+    }
+
+    @Test
+    void voterSigningInAgainFromTheSameDeviceReplacesTheSession() {
+        UUID userId = UUID.randomUUID();
+        UUID first = service.createSession(userId, "device-1", "hash-1", null, false, "VOTER");
+        UUID second = service.createSession(userId, "device-1", "hash-2", null, false, "VOTER");
+
+        assertTrue(service.findSession(first).isEmpty());
+        assertTrue(service.findSession(second).isPresent());
+    }
+
+    @Test
+    void voterSessionIdleBeyondTheActiveWindowNoLongerBlocksANewDevice() {
+        UUID userId = UUID.randomUUID();
+        UUID first = service.createSession(userId, "device-1", "hash-1", null, false, "VOTER");
+
+        // Same Redis, two hours later: the first session has been idle longer than the 1h window.
+        Clock later = Clock.fixed(Instant.parse("2027-01-01T02:00:00Z"), ZoneOffset.UTC);
+        DeviceSessionServiceImpl laterService = new DeviceSessionServiceImpl(template, later, Duration.ofDays(7));
+
+        UUID second = laterService.createSession(userId, "device-2", "hash-2", null, false, "VOTER");
+
+        assertTrue(laterService.findSession(first).isEmpty());
+        assertTrue(laterService.findSession(second).isPresent());
+    }
+
+    @Test
+    void adminKeepsTheForceLogoutBehaviour() {
+        UUID userId = UUID.randomUUID();
+        UUID first = service.createSession(userId, "device-1", "hash-1", null, false, "ADMIN");
+
+        DeviceSessionService.ActiveSessionExistsException ex =
+                assertThrows(DeviceSessionService.ActiveSessionExistsException.class,
+                        () -> service.createSession(userId, "device-2", "hash-2", null, false, "ADMIN"));
+        assertTrue(ex.isForceAllowed());
+
+        UUID second = service.createSession(userId, "device-2", "hash-2", null, true, "ADMIN");
+        assertTrue(service.findSession(first).isEmpty());
+        assertTrue(service.findSession(second).isPresent());
     }
 }

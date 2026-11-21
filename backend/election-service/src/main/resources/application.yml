@@ -1,108 +1,11 @@
-#spring:
-#  application:
-#    name: election-service
-#
-#  datasource:
-#    url: ${ELECTION_DB_URL:jdbc:postgresql://localhost:5432/election}
-#    username: ${ELECTION_DB_USER:postgres}
-#    password: ${ELECTION_DB_PASSWORD:adedeji1127}
-#    driver-class-name: org.postgresql.Driver
-#    hikari:
-#      maximum-pool-size: 10
-#      minimum-idle: 2
-#      connection-timeout: 5000
-#
-#  jpa:
-#    hibernate:
-#      ddl-auto: validate
-#    open-in-view: false
-#    properties:
-#      hibernate:
-#        jdbc:
-#          time_zone: UTC
-#        format_sql: false
-#    show-sql: false
-#
-#  flyway:
-#    enabled: true
-#    locations: classpath:db/migration
-#    baseline-on-migrate: false
-#
-#server:
-#  port: ${ELECTION_PORT:8084}
-#  error:
-#    include-message: never
-#    include-stacktrace: never
-#    include-binding-errors: never
-#
-#management:
-#  endpoints:
-#    web:
-#      exposure:
-#        include: health,info
-#  endpoint:
-#    health:
-#      probes:
-#        enabled: true
-#
-#app:
-#  services:
-#    auth:
-#      base-url: ${AUTH_SERVICE_URL:http://localhost:8083}
-#      service-token: ${AUTH_INTERNAL_SERVICE_TOKEN:votingapp-internal-secret-token}
-#  uploads:
-#    dir: ${UPLOAD_DIR:./uploads/candidate-photos}
-#    public-base: http://localhost:8080/uploads/candidate-photos
-#
-#springdoc:
-#  api-docs:
-#    enabled: true
-#  swagger-ui:
-#    enabled: true
-#  server-url: http://localhost:8080
-#  default-consumes-media-type: application/json
-#  default-produces-media-type: application/json
-#
-#logging:
-#  level:
-#    root: INFO
-#    com.votingapp: INFO
-#    org.hibernate.SQL: WARN
-#    org.springframework.orm.jpa: WARN
-#
-#---
-## Development profile: Swagger UI enabled, more verbose logging.
-#spring:
-#  config:
-#    activate:
-#      on-profile: dev
-#
-#springdoc:
-#  api-docs:
-#    enabled: true
-#  swagger-ui:
-#    enabled: true
-#    path: /swagger-ui.html
-#
-#logging:
-#  level:
-#    com.votingapp: DEBUG
-#    org.hibernate.SQL: DEBUG
-
-
-
-
-# ============================================================
-# BASE CONFIG — profile-agnostic
-# ============================================================
 spring:
   application:
     name: election-service
 
-  profiles:
-    active: ${SPRING_PROFILES_ACTIVE:local}
-
   datasource:
+    url: ${ELECTION_DB_URL:jdbc:postgresql://localhost:5432/election}
+    username: ${ELECTION_DB_USER:postgres}
+    password: ${ELECTION_DB_PASSWORD:adedeji1127}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -125,8 +28,19 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+
 server:
-  port: ${PORT:${ELECTION_PORT:8084}}
+  port: ${ELECTION_PORT:8084}
   error:
     include-message: never
     include-stacktrace: never
@@ -143,20 +57,24 @@ management:
         enabled: true
 
 app:
+  outbox:
+    poll-interval-ms: 1000
+    batch-size: 50
+    max-attempts: 50
   services:
     auth:
       base-url: ${AUTH_SERVICE_URL:http://localhost:8083}
-      service-token: ${AUTH_INTERNAL_SERVICE_TOKEN:}
+      service-token: ${AUTH_INTERNAL_SERVICE_TOKEN:votingapp-internal-secret-token}
   uploads:
     dir: ${UPLOAD_DIR:./uploads/candidate-photos}
-    public-base: ${PUBLIC_UPLOADS_BASE:http://localhost:8080/uploads/candidate-photos}
+    public-base: http://localhost:8080/uploads/candidate-photos
 
 springdoc:
   api-docs:
     enabled: true
   swagger-ui:
     enabled: true
-  server-url: ${GATEWAY_URL:http://localhost:8080}
+  server-url: http://localhost:8080
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
 
@@ -167,19 +85,12 @@ logging:
     org.hibernate.SQL: WARN
     org.springframework.orm.jpa: WARN
 
-# ============================================================
-# LOCAL PROFILE — Docker Compose on your machine
-# ============================================================
 ---
+# Development profile: Swagger UI enabled, more verbose logging.
 spring:
   config:
     activate:
-      on-profile: local
-
-  datasource:
-    url: jdbc:postgresql://localhost:5432/election
-    username: ${POSTGRES_USER:postgres}
-    password: ${POSTGRES_PASSWORD}
+      on-profile: dev
 
 springdoc:
   api-docs:
@@ -192,46 +103,3 @@ logging:
   level:
     com.votingapp: DEBUG
     org.hibernate.SQL: DEBUG
-
-# ============================================================
-# PRODUCTION PROFILE — Render + Supabase
-# ============================================================
----
-spring:
-  config:
-    activate:
-      on-profile: production
-
-  datasource:
-    url: ${SUPABASE_DB_URL}
-    username: ${SUPABASE_DB_USER}
-    password: ${SUPABASE_DB_PASSWORD}
-    hikari:
-      maximum-pool-size: 5
-      minimum-idle: 1
-      connection-timeout: 30000
-
-  flyway:
-    schemas: election
-    default-schema: election
-
-  jpa:
-    properties:
-      hibernate:
-        default_schema: election
-
-springdoc:
-  api-docs:
-    enabled: false
-  swagger-ui:
-    enabled: false
-
-app:
-  uploads:
-    dir: ${UPLOAD_DIR:/tmp/uploads/candidate-photos}
-    public-base: ${PUBLIC_UPLOADS_BASE:https://votingapp-gateway.onrender.com/uploads/candidate-photos}
-
-logging:
-  level:
-    root: WARN
-    com.votingapp: INFO

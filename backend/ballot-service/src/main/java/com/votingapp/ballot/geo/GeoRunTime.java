@@ -4,12 +4,12 @@ import com.votingapp.ballot.geo.core.BoundaryIndex;
 import com.votingapp.ballot.geo.core.CidrSet;
 import com.votingapp.ballot.geo.core.GeoDecisionEngine;
 import com.votingapp.ballot.geo.core.GeoPass;
-import com.votingapp.ballot.geo.core.GeoProperties;
 import com.votingapp.ballot.geo.core.IpCountryLookup;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
@@ -37,8 +37,9 @@ public class GeoRuntime {
     private final GeoProperties props;
     private final BoundaryIndex boundaries;
     private final IpCountryLookup ipCountry; // null = no IP database
-    private final CidrSet tor;
-    private final CidrSet hosting;
+    // volatile: replaced by the hourly reload while requests are being served
+    private volatile CidrSet tor;
+    private volatile CidrSet hosting;
     private final GeoPass pass;              // null = enforcement off
     private final GeoDecisionEngine engine;
 
@@ -95,6 +96,26 @@ public class GeoRuntime {
 
     public boolean isAnonymizer(InetAddress ip) {
         return tor.contains(ip) || hosting.contains(ip);
+    }
+
+    /**
+     * Tor exit nodes and VPN/hosting ranges change daily. Re-reads the two files (refreshed by
+     * tools/update-ip-lists.sh) so no restart is needed. A failed reload keeps the previous lists.
+     */
+    @Scheduled(fixedDelayString = "${app.geo.list-reload-interval-ms:3600000}",
+            initialDelayString = "${app.geo.list-reload-interval-ms:3600000}")
+    void reloadLists() {
+        try {
+            if (props.torExitListPath() != null && !props.torExitListPath().isBlank()) {
+                tor = loadCidrs(props.torExitListPath(), "Tor exit list");
+            }
+            if (props.datacenterCidrsPath() != null && !props.datacenterCidrsPath().isBlank()) {
+                hosting = loadCidrs(props.datacenterCidrsPath(), "datacenter/VPN ranges");
+            }
+            log.info("Geo: IP lists reloaded (tor={}, hosting={})", tor.size(), hosting.size());
+        } catch (IOException | RuntimeException e) {
+            log.warn("Geo: keeping the previous IP lists, reload failed: {}", e.getMessage());
+        }
     }
 
     @PreDestroy

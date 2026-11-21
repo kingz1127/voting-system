@@ -114,6 +114,8 @@ import com.votingapp.election.candidate.entity.Candidate;
 import com.votingapp.election.candidate.enums.CandidateStatus;
 import com.votingapp.election.candidate.repository.CandidateRepository;
 import com.votingapp.election.candidate.service.CandidateService;
+import com.votingapp.election.enums.ElectionStatus;
+import com.votingapp.election.repository.ElectionCycleRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -132,13 +134,16 @@ public class CandidateServiceImpl implements CandidateService {
     private final CandidateRepository repository;
     private final AuthServiceClient authServiceClient;
     private final Clock clock;
+    private final ElectionCycleRepository cycles;
 
     public CandidateServiceImpl(CandidateRepository repository,
                                 AuthServiceClient authServiceClient,
-                                Clock clock) {
+                                Clock clock,
+                                ElectionCycleRepository cycles) {
         this.repository = repository;
         this.authServiceClient = authServiceClient;
         this.clock = clock;
+        this.cycles = cycles;
     }
 
     @Override
@@ -153,6 +158,13 @@ public class CandidateServiceImpl implements CandidateService {
                               UUID adminId) {
         if (adminId == null) {
             throw new IllegalArgumentException("adminId is required");
+        }
+
+        // A closed cycle (including a force-closed and wiped one) accepts no new candidates.
+        var cycle = cycles.findById(electionCycleId)
+                .orElseThrow(() -> new IllegalArgumentException("Election cycle not found"));
+        if (cycle.getStatus() == ElectionStatus.CLOSED) {
+            throw new IllegalStateException("Election is closed; candidates cannot be registered");
         }
 
         if (!authServiceClient.hasOfficeScope(adminId, officeId)) {

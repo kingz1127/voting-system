@@ -1,6 +1,7 @@
 package com.votingapp.ballot.controller;
 
 import com.votingapp.ballot.dto.VoteCastRequest;
+import com.votingapp.ballot.geo.GeoPassGate;
 import com.votingapp.ballot.dto.VoteCastResponse;
 import com.votingapp.ballot.security.AuthenticationPrincipal;
 import com.votingapp.ballot.security.RequestContext;
@@ -13,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,9 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class VoteController {
 
     private final VoteCastingService service;
+    private final GeoPassGate geoGate;
 
-    public VoteController(VoteCastingService service) {
+    public VoteController(VoteCastingService service, GeoPassGate geoGate) {
         this.service = service;
+        this.geoGate = geoGate;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -44,10 +48,14 @@ public class VoteController {
     )
     @ApiResponse(responseCode = "201", description = "Vote cast")
     @ApiResponse(responseCode = "400", description = "No voter profile, invalid input")
+    @ApiResponse(responseCode = "403", description = "Location pass missing, invalid or expired (errors.code = GEO_PASS_*) when location checks are enforced")
     @ApiResponse(responseCode = "409", description = "Already voted for this office")
     @ApiResponse(responseCode = "400", description = "Not eligible for this office")
-    public VoteCastResponse cast(@Valid @RequestBody VoteCastRequest request) {
+    public VoteCastResponse cast(@Valid @RequestBody VoteCastRequest request,
+                                  @RequestHeader(value = "X-Geo-Pass", required = false) String geoPass) {
         AuthenticationPrincipal caller = RequestContext.requirePrincipal();
+        // Must hold a location pass issued to this voter for this election (no-op while enforcement is off).
+        geoGate.require(geoPass, caller.userId(), request.electionCycleId());
         VoteCastingService.VoteCastResult result = service.castVote(
                 caller.userId(),
                 request.electionCycleId(),

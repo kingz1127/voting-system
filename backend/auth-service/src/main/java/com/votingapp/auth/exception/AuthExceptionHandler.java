@@ -28,9 +28,19 @@ public class AuthExceptionHandler {
     @ExceptionHandler(DeviceSessionService.ActiveSessionExistsException.class)
     public ResponseEntity<ApiErrorResponse> handleActiveSession(DeviceSessionService.ActiveSessionExistsException ex,
                                                                 HttpServletRequest req) {
-        return build(HttpStatus.CONFLICT, "Active session exists",
-                "Another device is already logged in. Confirm to log out the other device.",
-                req, Map.of("existingSessionId", ex.getExistingSessionId().toString()));
+        java.util.Map<String, String> errors = new java.util.HashMap<>();
+        if (ex.getExistingSessionId() != null) {
+            errors.put("existingSessionId", ex.getExistingSessionId().toString());
+        }
+        errors.put("forceAllowed", Boolean.toString(ex.isForceAllowed()));
+        String detail;
+        if (ex.isForceAllowed()) {
+            detail = "Another device is already logged in. Confirm to log out the other device.";
+        } else {
+            errors.put("retryAfterSeconds", Long.toString(ex.getRetryAfterSeconds()));
+            detail = "This account is already signed in on another device. Sign out there first, or try again later.";
+        }
+        return build(HttpStatus.CONFLICT, "Active session exists", detail, req, errors);
     }
 
     @ExceptionHandler(OtpService.OtpExpiredException.class)

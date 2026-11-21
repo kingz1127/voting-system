@@ -47,4 +47,15 @@ public interface ElectionCycleRepository extends JpaRepository<ElectionCycle, UU
               AND e.endDateTime <= :now
             """)
     int closeDueActiveElections(@Param("now") Instant now);
+
+    /**
+     * Ids of ACTIVE cycles whose end time has passed. Read BEFORE the bulk
+     * close so the service knows which cycles to publish "closed" events for.
+     */
+    @Query("""
+            SELECT e.id FROM ElectionCycle e
+            WHERE e.status = 'ACTIVE'
+              AND e.endDateTime <= :now
+            """)
+    List<UUID> findDueActiveIds(@Param("now") Instant now);
 }

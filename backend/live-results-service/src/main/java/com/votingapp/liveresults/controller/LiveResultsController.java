@@ -2,11 +2,12 @@ package com.votingapp.liveresults.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.votingapp.liveresults.service.ResultBroadcastService;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.votingapp.liveresults.service.LiveResultsKeys;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,8 +22,6 @@ import java.util.UUID;
 @Tag(name = "Live Results", description = "Current aggregate results snapshot")
 public class LiveResultsController {
 
-    private static final String KEY_PREFIX = "live-results:snapshot:";
-
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
 
@@ -35,16 +34,31 @@ public class LiveResultsController {
     @Operation(
             summary = "Current aggregate snapshot for an office",
             description = """
-                    REST fallback for clients that are not connected via
-                    WebSocket. Returns the last broadcast payload for the
-                    race, or 404 if no snapshot exists yet.
+                    REST fallback for clients that are not connected via WebSocket.
+                    200: last broadcast payload for the race.
+                    404: no snapshot (nothing counted yet, or the retention window
+                         after a normal close has ended).
+                    410: the election was force-closed and its results were withdrawn.
                     Aggregate counts only. Never exposes individual votes.
                     """
     )
     public ResponseEntity<JsonNode> snapshot(@PathVariable UUID electionCycleId,
                                              @PathVariable UUID officeId) throws Exception {
-        String key = KEY_PREFIX + electionCycleId + ":" + officeId;
-        String value = redis.opsForValue().get(key);
+        String wipedReason = redis.opsForValue().get(LiveResultsKeys.wiped(electionCycleId));
+        if (wipedReason != null) {
+            ObjectNode gone = objectMapper.createObjectNode();
+            gone.put("electionCycleId", electionCycleId.toString());
+            gone.put("officeId", officeId.toString());
+            gone.put("resultsVisible", false);
+            gone.put("wiped", true);
+            gone.put("message", "This election was force-closed. All results have been withdrawn.");
+            if (!wipedReason.isBlank()) {
+                gone.put("reason", wipedReason);
+            }
+            return ResponseEntity.status(HttpStatus.GONE).body(gone);
+        }
+
+        String value = redis.opsForValue().get(LiveResultsKeys.snapshot(electionCycleId, officeId));
         if (value == null) {
             return ResponseEntity.notFound().build();
         }

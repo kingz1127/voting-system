@@ -113,7 +113,7 @@ class AuthServiceLoginRateLimitTest {
         when(users.findByLoginId("good-user")).thenReturn(Optional.of(activeUser));
         when(passwordEncoder.matches("correct", "hash")).thenReturn(true);
         when(jwtService.issueAccessToken(any(), any(), any())).thenReturn("token");
-        when(sessionService.createSession(any(), anyString(), anyString(), any(), anyBoolean()))
+        when(sessionService.createSession(any(), anyString(), anyString(), any(), anyBoolean(), any()))
                 .thenReturn(UUID.randomUUID());
 
         service.login(new LoginRequest("good-user", "correct", "device-1", false));

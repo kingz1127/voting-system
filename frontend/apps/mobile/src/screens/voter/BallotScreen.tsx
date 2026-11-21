@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import { ballotVoteApi } from '../../api/ballotVoteApi';
 import { normalizeApiError } from '../../api/client';
 import { ActionButton } from '../../components/ActionButton';
 import { Notice } from '../../components/AuthScaffold';
+import { GeoConsentSheet } from '../../components/GeoConsentSheet';
 import { HoldToCastButton } from '../../components/HoldToCastButton';
 import { Icon } from '../../components/Icon';
 import { SectionError } from '../../components/SectionError';
 import { Skeleton } from '../../components/Skeleton';
 import { useBallotExtras } from '../../hooks/useBallotExtras';
+import { GeoError, useGeoPass } from '../../hooks/useGeoPass';
 import type { useVoterHub } from '../../hooks/useVoterHub';
 import { receiptStore, type StoredReceipt } from '../../services/secureStorage';
 import { colors } from '../../theme';
@@ -37,6 +39,9 @@ export function BallotScreen({ hub, onVoteCast }: { hub: Hub; onVoteCast: () => 
   const [casting, setCasting] = useState(false);
   const [castError, setCastError] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
+  // Location check (server-enforced): a short-lived pass is required to cast.
+  const geo = useGeoPass();
+  const [geoBlock, setGeoBlock] = useState<{ settings: boolean } | null>(null);
 
   const votedIds = useMemo(
     () => new Set<string>([...offices.filter((o) => o.hasVoted).map((o) => o.officeId), ...votedLocal]),
@@ -82,13 +87,30 @@ export function BallotScreen({ hub, onVoteCast }: { hub: Hub; onVoteCast: () => 
     const officeId = office.officeId;
     setCasting(true);
     setCastError(null);
+    setGeoBlock(null);
     try {
-      const res = await ballotVoteApi.castVote({
-        electionCycleId: cyc.id,
-        officeId,
-        candidateId: selectedId,
-        clientIdempotencyKey: uuidV4(),
-      });
+      // 1) prove where you are (null when the server does not enforce location checks)
+      let pass: string | null = null;
+      try {
+        pass = await geo.ensurePass(cyc.id);
+      } catch (ge) {
+        if (ge instanceof GeoError) {
+          setCastError(ge.message);
+          setGeoBlock({ settings: ge.canOpenSettings });
+          return;
+        }
+        throw ge;
+      }
+      // 2) cast
+      const res = await ballotVoteApi.castVote(
+        {
+          electionCycleId: cyc.id,
+          officeId,
+          candidateId: selectedId,
+          clientIdempotencyKey: uuidV4(),
+        },
+        pass,
+      );
       const rec: StoredReceipt = {
         electionCycleId: cyc.id,
         officeId,
@@ -109,7 +131,10 @@ export function BallotScreen({ hub, onVoteCast }: { hub: Hub; onVoteCast: () => 
       onVoteCast();
     } catch (err) {
       const n = normalizeApiError(err);
-      if (n.status === 409) {
+      if (n.status === 403 && n.fieldErrors?.code?.startsWith('GEO_PASS')) {
+        geo.clearPass();
+        setCastError('Your location check expired. Hold to cast again and we will re-check your location.');
+      } else if (n.status === 409) {
         setVotedLocal((v) => new Set(v).add(officeId));
         setCastError('You have already voted in this contest.');
         onVoteCast();
@@ -191,6 +216,7 @@ export function BallotScreen({ hub, onVoteCast }: { hub: Hub; onVoteCast: () => 
             </Notice>
             {extras.partiesFailed && <Notice icon="info">Party details could not be loaded. You can still vote.</Notice>}
             {!!castError && <Notice icon="info" tone="danger">{castError}</Notice>}
+            {geoBlock?.settings && <ActionButton tone="ghost" label="Open settings" icon="settings" onPress={() => Linking.openSettings()} />}
 
             {office.candidates.length === 0 ? (
               <Notice icon="info">No approved candidates for this contest yet.</Notice>
@@ -248,11 +274,24 @@ export function BallotScreen({ hub, onVoteCast }: { hub: Hub; onVoteCast: () => 
                   </Text>
                 </View>
               </View>
+              {geo.step !== 'idle' && (
+                <Text accessibilityLiveRegion="polite" style={{ color: colors.secondary, fontSize: 12, fontWeight: '700', textAlign: 'center' }}>
+                  {geo.step === 'locating' ? 'Getting your location…' : 'Verifying your location…'}
+                </Text>
+              )}
+              {geo.step === 'idle' && !casting && !!geo.level && geo.level !== 'OFF' && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                  <Icon name="verified_user" size={13} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>{`Location verified · ${geo.level} level`}</Text>
+                </View>
+              )}
               <HoldToCastButton disabled={!selectedCandidate} loading={casting} onComplete={cast} />
             </>
           )}
         </View>
       )}
+
+      <GeoConsentSheet visible={geo.consentOpen} onAnswer={geo.answerConsent} />
 
       <ReceiptSheet
         receipt={sheet?.receipt ?? null}

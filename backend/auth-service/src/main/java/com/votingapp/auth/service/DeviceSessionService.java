@@ -36,6 +36,25 @@ public interface DeviceSessionService {
                        boolean forceLogout);
 
     /**
+     * Role-aware variant used by login.
+     *
+     * <p>For roles in {@code app.session.single-device-roles} (default VOTER and
+     * SUPER_ADMIN) {@code forceLogout} is IGNORED: a second device can NOT take
+     * over while the first is active. The account is "active" when its session
+     * saw activity within {@code app.session.active-window} (default 1 hour).
+     * Logging in again from the SAME device always replaces the old session.
+     * For every other role this behaves exactly like the 5-argument method.
+     *
+     * @throws ActiveSessionExistsException (forceAllowed=false) when blocked
+     */
+    UUID createSession(UUID userId,
+                       String deviceId,
+                       String refreshTokenHash,
+                       String ipHash,
+                       boolean forceLogout,
+                       String role);
+
+    /**
      * Replace the refresh-token hash for an existing session. Used during
      * refresh-token rotation. Does not change the session id. Extends TTL.
      */
@@ -94,14 +113,36 @@ public interface DeviceSessionService {
      */
     class ActiveSessionExistsException extends RuntimeException {
         private final UUID existingSessionId;
+        private final boolean forceAllowed;
+        private final long retryAfterSeconds;
 
         public ActiveSessionExistsException(UUID existingSessionId) {
-            super("Another device is already logged in");
-            this.existingSessionId = existingSessionId;
+            this(existingSessionId, true, 0L);
         }
 
+        /**
+         * @param forceAllowed       false = the caller may NOT override (single-device roles)
+         * @param retryAfterSeconds  when blocked: seconds until the other session counts as idle
+         */
+        public ActiveSessionExistsException(UUID existingSessionId, boolean forceAllowed, long retryAfterSeconds) {
+            super(forceAllowed ? "Another device is already logged in"
+                    : "This account is already signed in on another device");
+            this.existingSessionId = existingSessionId;
+            this.forceAllowed = forceAllowed;
+            this.retryAfterSeconds = retryAfterSeconds;
+        }
+
+        /** May be null when the block came from the login lock rather than a known session. */
         public UUID getExistingSessionId() {
             return existingSessionId;
+        }
+
+        public boolean isForceAllowed() {
+            return forceAllowed;
+        }
+
+        public long getRetryAfterSeconds() {
+            return retryAfterSeconds;
         }
     }
 }

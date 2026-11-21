@@ -1,6 +1,7 @@
 package com.votingapp.tally.repository;
 
 import com.votingapp.tally.entity.TallyEntry;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -36,4 +37,23 @@ public interface TallyEntryRepository extends JpaRepository<TallyEntry, UUID> {
     /** Offices that have at least one counted vote in the cycle. */
     @Query("SELECT DISTINCT t.officeId FROM TallyEntry t WHERE t.electionCycleId = :cycleId")
     List<UUID> findDistinctOfficeIds(@Param("cycleId") UUID cycleId);
+
+    /**
+     * A window of the chain: entries with sequence_number greater than {@code afterSequence}, in order.
+     * Used by the paged audit endpoint so a phone can walk a very large chain in small pieces.
+     */
+    @Query("""
+            SELECT t FROM TallyEntry t
+            WHERE t.electionCycleId = :electionCycleId
+              AND t.officeId = :officeId
+              AND t.sequenceNumber > :afterSequence
+            ORDER BY t.sequenceNumber ASC
+            """)
+    List<TallyEntry> findChainSlice(
+            @Param("electionCycleId") UUID electionCycleId,
+            @Param("officeId") UUID officeId,
+            @Param("afterSequence") long afterSequence,
+            Pageable pageable);
+
+    long countByElectionCycleIdAndOfficeId(UUID electionCycleId, UUID officeId);
 }
