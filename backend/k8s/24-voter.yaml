@@ -37,6 +37,11 @@ spec:
             - secretRef:
                 name: votingapp-secrets
           env:
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: votingapp-config
+                  key: VOTER_DB_URL
             - name: JAVA_TOOL_OPTIONS
               value: "-Xmx384m -XX:TieredStopAtLevel=1"
           resources:

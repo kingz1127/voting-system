@@ -4,51 +4,55 @@ metadata:
   name: votingapp-config
   namespace: votingapp
 data:
-  COMPOSE_PROJECT_NAME: "votingapp"
+  # voter-service and notification-service only define their datasource under the
+  # "local" and "production" profiles, so "local" is required here. Their database URL
+  # is overridden per service in 24-voter.yaml and 28-notification.yaml.
+  SPRING_PROFILES_ACTIVE: "local"
+
   POSTGRES_HOST: "postgres"
   POSTGRES_PORT: "5432"
   POSTGRES_USER: "postgres"
   REDIS_HOST: "redis"
   REDIS_PORT: "6379"
-  KAFKA_BOOTSTRAP_SERVERS: "kafka-0.kafka.votingapp.svc.cluster.local:9092,kafka:9092"
-  KAFKA_BROKER_ID: "1"
-  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
-  KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
-  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
-  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
-  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
-  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-  SPRING_PROFILES_ACTIVE: "docker"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-0.kafka.votingapp.svc.cluster.local:9092"
+
   # Service ports
-  IDENTITY_PORT: "8082"
   AUTH_PORT: "8083"
   ELECTION_PORT: "8084"
-  CANDIDATE_PORT: "8085"
   VOTER_PORT: "8086"
   BALLOT_PORT: "8087"
   TALLY_PORT: "8088"
-  LIVE_RESULTS_PORT: "8089"
   NOTIFICATION_PORT: "8090"
-  AUDIT_PORT: "8091"
   GATEWAY_PORT: "8080"
-  # Service-to-service URLs (K8s service names)
-  IDENTITY_SERVICE_URL: "http://identity-service:8082"
+
+  # Service-to-service URLs (K8s service names).
+  # identity, candidate, live-results and audit were merged into other services:
+  #   identity     -> auth-service
+  #   candidate    -> election-service
+  #   live-results -> tally-service (REST /live-results and the /ws websocket)
+  #   audit        -> notification-service (/audit)
   AUTH_SERVICE_URL: "http://auth-service:8083"
+  IDENTITY_SERVICE_URL: "http://auth-service:8083"
   ELECTION_SERVICE_URL: "http://election-service:8084"
-  CANDIDATE_SERVICE_URL: "http://candidate-service:8085"
   VOTER_SERVICE_URL: "http://voter-service:8086"
   BALLOT_SERVICE_URL: "http://ballot-service:8087"
   TALLY_SERVICE_URL: "http://tally-service:8088"
-  LIVE_RESULTS_SERVICE_URL: "http://live-results-service:8089"
+  LIVE_RESULTS_SERVICE_URL: "http://tally-service:8088"
+  LIVE_RESULTS_WS_URL: "ws://tally-service:8088"
   NOTIFICATION_SERVICE_URL: "http://notification-service:8090"
-  AUDIT_SERVICE_URL: "http://audit-service:8091"
-  # DB URLs (service names resolve via K8s DNS)
-  IDENTITY_DB_URL: "jdbc:postgresql://postgres:5432/identity"
+  AUDIT_SERVICE_URL: "http://notification-service:8090"
+  GATEWAY_URL: "http://api-gateway:8080"
+
+  # Database URLs (service names resolve via K8s DNS)
   AUTH_DB_URL: "jdbc:postgresql://postgres:5432/auth"
   ELECTION_DB_URL: "jdbc:postgresql://postgres:5432/election"
-  CANDIDATE_DB_URL: "jdbc:postgresql://postgres:5432/candidate"
   VOTER_DB_URL: "jdbc:postgresql://postgres:5432/voter"
   BALLOT_DB_URL: "jdbc:postgresql://postgres:5432/ballot"
   TALLY_DB_URL: "jdbc:postgresql://postgres:5432/tally"
   NOTIFICATION_DB_URL: "jdbc:postgresql://postgres:5432/notification"
-  AUDIT_DB_URL: "jdbc:postgresql://postgres:5432/audit"
+
+  # Geo checks: relaxed for local clusters. For a real deployment set
+  # GEO_ENFORCEMENT to "true", mount the GeoIP database and the Tor/VPN lists into
+  # ballot-service, and set GEOIP_DB_PATH, TOR_EXIT_LIST_PATH, DATACENTER_CIDRS_PATH.
+  GEO_ENFORCEMENT: "false"
+  GEO_REQUIRE_IP_DATABASE: "false"

@@ -3,6 +3,7 @@ package com.votingapp.voter.service;
 import com.votingapp.common.constants.KafkaTopics;
 import com.votingapp.common.enums.NigerianState;
 import com.votingapp.common.events.NotificationRequestedEvent;
+import com.votingapp.voter.config.IdentityServiceProperties;
 import com.votingapp.voter.entity.VoterProfile;
 import com.votingapp.voter.enums.VerificationStatus;
 import com.votingapp.voter.repository.VoterProfileRepository;
@@ -11,10 +12,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 
 import java.lang.reflect.Field;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -50,7 +56,14 @@ class VerificationReviewServiceImplTest {
         when(kafkaTemplate.send(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.completedFuture(null));
 
-        service = new VerificationReviewServiceImpl(repository, kafkaTemplate, CLOCK);
+        // approve() syncs the new voter ID to auth-service over HTTP. Stub the HTTP layer so the
+        // unit test never touches the network.
+        WebClient.Builder noNetwork = WebClient.builder()
+                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK).build()));
+        IdentityServiceProperties identityProps =
+                new IdentityServiceProperties("http://identity.test", Duration.ofSeconds(5), "test-token");
+
+        service = new VerificationReviewServiceImpl(repository, kafkaTemplate, CLOCK, noNetwork, identityProps);
     }
 
     @Test

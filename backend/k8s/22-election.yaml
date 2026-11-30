@@ -25,6 +25,10 @@ spec:
       labels:
         app: election-service
     spec:
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001      # makes the mounted volume writable by the app
       containers:
         - name: election-service
           image: voting/election-service:dev
@@ -37,8 +41,13 @@ spec:
             - secretRef:
                 name: votingapp-secrets
           env:
+            - name: UPLOAD_DIR
+              value: /data/uploads/candidate-photos
             - name: JAVA_TOOL_OPTIONS
               value: "-Xmx384m -XX:TieredStopAtLevel=1"
+          volumeMounts:
+            - name: uploads
+              mountPath: /data/uploads
           resources:
             requests:
               cpu: 200m
@@ -66,3 +75,18 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 3
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: election-uploads
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: election-uploads
+  namespace: votingapp
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi

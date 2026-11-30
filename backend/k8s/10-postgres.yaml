@@ -43,6 +43,10 @@ spec:
                 secretKeyRef:
                   name: votingapp-secrets
                   key: POSTGRES_PASSWORD
+            # Use a subdirectory: a freshly provisioned volume contains lost+found,
+            # which makes initdb refuse to use the mount point itself.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
@@ -54,11 +58,17 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 5
       volumes:
-        - name: data
-          emptyDir: {}
         - name: init
           configMap:
             name: postgres-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -66,13 +76,11 @@ metadata:
   name: postgres-init
   namespace: votingapp
 data:
+  # Runs only when the data directory is empty (first start).
   01-create-db.sql: |
-    CREATE DATABASE identity;
     CREATE DATABASE auth;
     CREATE DATABASE election;
-    CREATE DATABASE candidate;
     CREATE DATABASE voter;
     CREATE DATABASE ballot;
     CREATE DATABASE tally;
     CREATE DATABASE notification;
-    CREATE DATABASE audit;
