@@ -2,7 +2,6 @@ package com.votingapp.tally.service;
 
 import com.votingapp.common.events.TallyUpdatedEvent;
 import com.votingapp.common.events.VoteCastEvent;
-import com.votingapp.tally.entity.ProcessedBallot;
 import com.votingapp.tally.entity.TallyEntry;
 import com.votingapp.tally.event.TallyUpdatedEventPublisher;
 import com.votingapp.tally.repository.ProcessedBallotRepository;
@@ -25,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -78,14 +78,30 @@ class TallyAggregationServiceImplTest {
     }
 
     @Test
+    void ignoresBallotLostToAConcurrentDuplicate() {
+        UUID token = UUID.randomUUID();
+        when(processedRepo.existsByBallotToken(token)).thenReturn(false);
+        when(decryption.decryptChoice("encrypted-x")).thenReturn(candidateId);
+        // Another consumer inserted the same token between the exists-check and our insert.
+        when(processedRepo.insertIfNotExists(eq(token), any(Instant.class))).thenReturn(0);
+
+        boolean counted = service.processVote(event(token));
+
+        assertFalse(counted);
+        verify(tallyRepo, never()).saveAndFlush(any(TallyEntry.class));
+        verify(publisher, never()).publish(any());
+    }
+
+    @Test
     void countsFirstVoteInChain() {
         UUID token = UUID.randomUUID();
         when(processedRepo.existsByBallotToken(token)).thenReturn(false);
         when(decryption.decryptChoice("encrypted-x")).thenReturn(candidateId);
         when(tallyRepo.findFirstByElectionCycleIdAndOfficeIdOrderBySequenceNumberDesc(cycleId, officeId))
                 .thenReturn(Optional.empty());
-        when(processedRepo.saveAndFlush(any(ProcessedBallot.class)))
-                .thenAnswer(inv -> inv.getArgument(0));
+        // processVote() claims the ballot token with an atomic INSERT ... ON CONFLICT DO NOTHING:
+        // 1 = row inserted (this call won), 0 = already processed.
+        when(processedRepo.insertIfNotExists(eq(token), any(Instant.class))).thenReturn(1);
         when(tallyRepo.saveAndFlush(any(TallyEntry.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
         when(tallyRepo.findByElectionCycleIdAndOfficeId(cycleId, officeId))
@@ -115,8 +131,9 @@ class TallyAggregationServiceImplTest {
                 .thenReturn(Optional.of(previous));
         when(tallyRepo.findByElectionCycleIdAndOfficeId(cycleId, officeId))
                 .thenReturn(List.of(previous));
-        when(processedRepo.saveAndFlush(any(ProcessedBallot.class)))
-                .thenAnswer(inv -> inv.getArgument(0));
+        // processVote() claims the ballot token with an atomic INSERT ... ON CONFLICT DO NOTHING:
+        // 1 = row inserted (this call won), 0 = already processed.
+        when(processedRepo.insertIfNotExists(eq(token), any(Instant.class))).thenReturn(1);
         when(tallyRepo.saveAndFlush(any(TallyEntry.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
         when(statusCache.isClosed(cycleId)).thenReturn(false);
