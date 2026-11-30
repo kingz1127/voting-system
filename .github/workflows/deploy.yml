@@ -176,7 +176,7 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_API_GATEWAY }}
         run: |
-          [ -n "$HOOK" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_API_GATEWAY is not set"; exit 1; }
+          [ -n "$HOOK" ] || { echo "::warning::Secret RENDER_DEPLOY_HOOK_API_GATEWAY is not set - skipping the deploy"; exit 0; }
           curl -fsS --retry 3 --retry-delay 5 -X POST "$HOOK" > /dev/null
 
   deploy-auth-service:
@@ -188,7 +188,7 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_AUTH_SERVICE }}
         run: |
-          [ -n "$HOOK" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_AUTH_SERVICE is not set"; exit 1; }
+          [ -n "$HOOK" ] || { echo "::warning::Secret RENDER_DEPLOY_HOOK_AUTH_SERVICE is not set - skipping the deploy"; exit 0; }
           curl -fsS --retry 3 --retry-delay 5 -X POST "$HOOK" > /dev/null
 
   deploy-election-service:
@@ -200,7 +200,7 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_ELECTION_SERVICE }}
         run: |
-          [ -n "$HOOK" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_ELECTION_SERVICE is not set"; exit 1; }
+          [ -n "$HOOK" ] || { echo "::warning::Secret RENDER_DEPLOY_HOOK_ELECTION_SERVICE is not set - skipping the deploy"; exit 0; }
           curl -fsS --retry 3 --retry-delay 5 -X POST "$HOOK" > /dev/null
 
   deploy-voter-service:
@@ -212,7 +212,7 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_VOTER_SERVICE }}
         run: |
-          [ -n "$HOOK" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_VOTER_SERVICE is not set"; exit 1; }
+          [ -n "$HOOK" ] || { echo "::warning::Secret RENDER_DEPLOY_HOOK_VOTER_SERVICE is not set - skipping the deploy"; exit 0; }
           curl -fsS --retry 3 --retry-delay 5 -X POST "$HOOK" > /dev/null
 
   deploy-ballot-service:
@@ -224,7 +224,7 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_BALLOT_SERVICE }}
         run: |
-          [ -n "$HOOK" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_BALLOT_SERVICE is not set"; exit 1; }
+          [ -n "$HOOK" ] || { echo "::warning::Secret RENDER_DEPLOY_HOOK_BALLOT_SERVICE is not set - skipping the deploy"; exit 0; }
           curl -fsS --retry 3 --retry-delay 5 -X POST "$HOOK" > /dev/null
 
   deploy-tally-service:
@@ -236,7 +236,7 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_TALLY_SERVICE }}
         run: |
-          [ -n "$HOOK" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_TALLY_SERVICE is not set"; exit 1; }
+          [ -n "$HOOK" ] || { echo "::warning::Secret RENDER_DEPLOY_HOOK_TALLY_SERVICE is not set - skipping the deploy"; exit 0; }
           curl -fsS --retry 3 --retry-delay 5 -X POST "$HOOK" > /dev/null
 
   deploy-notification-service:
@@ -248,5 +248,5 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_NOTIFICATION_SERVICE }}
         run: |
-          [ -n "$HOOK" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_NOTIFICATION_SERVICE is not set"; exit 1; }
+          [ -n "$HOOK" ] || { echo "::warning::Secret RENDER_DEPLOY_HOOK_NOTIFICATION_SERVICE is not set - skipping the deploy"; exit 0; }
           curl -fsS --retry 3 --retry-delay 5 -X POST "$HOOK" > /dev/null
