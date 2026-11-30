@@ -10,7 +10,7 @@ INSERT INTO lga_mapping (id, state, lga, senatorial_district, federal_constituen
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Alimosho',      'Lagos West',    'Alimosho',       NOW()),
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Amuwo-Odofin',  'Lagos West',    'Amuwo-Odofin',   NOW()),
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Badagry',       'Lagos West',    'Badagry',        NOW()),
-                                                                                                    (gen_random_uuid(), 'LAGOS', 'Ifako-Ijaiye',  'Lagos West',    'Ifako-Ijaiye',   NOW()),
+                                                                                                    (gen_random_uuid(), 'LAGOS', 'Ifako/Ijaye',  'Lagos West',    'Ifako-Ijaiye',   NOW()),
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Ikeja',         'Lagos West',    'Ikeja',          NOW()),
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Mushin',        'Lagos West',    'Mushin I',       NOW()),
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Ojo',           'Lagos West',    'Ojo',            NOW()),
@@ -30,7 +30,7 @@ INSERT INTO lga_mapping (id, state, lga, senatorial_district, federal_constituen
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Ibeju-Lekki',   'Lagos East',    'Ibeju-Lekki',    NOW()),
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Ikorodu',       'Lagos East',    'Ikorodu',        NOW()),
                                                                                                     (gen_random_uuid(), 'LAGOS', 'Kosofe',        'Lagos East',    'Kosofe',         NOW()),
-                                                                                                    (gen_random_uuid(), 'LAGOS', 'Somolu',        'Lagos East',    'Somolu',         NOW());
+                                                                                                    (gen_random_uuid(), 'LAGOS', 'Shomolu',        'Lagos East',    'Somolu',         NOW());
 
 -- ---- Kano State ----
 -- Kano Central, Kano North, Kano South are the three senatorial districts.

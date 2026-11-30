@@ -104,4 +104,5 @@ frontend/apps/*/junit.xml
 frontend/apps/web/vite.config.ts.timestamp-*
 
 
-candidate-photos
+candidate-photos/
+voting-geo/

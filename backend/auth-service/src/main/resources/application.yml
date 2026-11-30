@@ -1,4 +1,3 @@
-#
 #spring:
 #  application:
 #    name: auth-service
@@ -89,10 +88,6 @@
 #  otp:
 #    ttl: PT5M
 #    dev-log-otp: ${AUTH_DEV_LOG_OTP:false}
-#  identity:
-#    email-verification:
-#      otp-ttl: PT15M
-#      dev-log-otp: ${AUTH_DEV_LOG_OTP:false}
 #  recovery:
 #    ttl: P1D
 #    cooling-off: PT24H
@@ -130,18 +125,14 @@
 #    org.hibernate.SQL: DEBUG
 
 
-
-# ============================================================
-# BASE CONFIG — profile-agnostic
-# ============================================================
 spring:
   application:
     name: auth-service
 
-  profiles:
-    active: ${SPRING_PROFILES_ACTIVE:local}
-
   datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/auth}
+    username: ${AUTH_DB_USER:postgres}
+    password: ${AUTH_DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -176,6 +167,7 @@ spring:
           min-idle: 2
           max-wait: 2000ms
 
+  # MOVED FROM app.kafka TO spring.kafka — this is what the bug was
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -186,7 +178,7 @@ spring:
         enable.idempotence: true
 
 server:
-  port: ${PORT:${AUTH_PORT:8083}}
+  port: ${AUTH_PORT:8083}
   error:
     include-message: never
     include-stacktrace: never
@@ -207,12 +199,16 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
-  server-url: ${GATEWAY_URL:http://localhost:8080}
+  server-url: http://localhost:8080
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
   packages-to-scan: com.votingapp.auth.controller
 
 app:
+  stepup:
+    # Shared with election-service (same value in both). 32+ random characters. Without it step-up is unavailable (503).
+    secret: ${STEPUP_SECRET:}
+    ttl: PT2M
   jwt:
     secret: ${JWT_SIGNING_KEY:}
     issuer: votingapp-auth
@@ -234,6 +230,7 @@ app:
     bootstrap:
       password: ${SUPER_ADMIN_BOOTSTRAP_PASSWORD:}
       email: ${SUPER_ADMIN_EMAIL:}
+  # NOTE: kafka is no longer under app — see spring.kafka above
 
 logging:
   level:
@@ -242,19 +239,12 @@ logging:
     org.hibernate.SQL: WARN
     org.springframework.orm.jpa: WARN
 
-# ============================================================
-# LOCAL PROFILE — Docker Compose on your machine
-# ============================================================
 ---
+# Development profile: Swagger UI enabled, more verbose logging.
 spring:
   config:
     activate:
-      on-profile: local
-
-  datasource:
-    url: jdbc:postgresql://localhost:5432/auth
-    username: ${POSTGRES_USER:postgres}
-    password: ${POSTGRES_PASSWORD}
+      on-profile: dev
 
 springdoc:
   api-docs:
@@ -262,56 +252,9 @@ springdoc:
   swagger-ui:
     enabled: true
     path: /swagger-ui.html
-
-app:
-  otp:
-    dev-log-otp: true
-  identity:
-    email-verification:
-      dev-log-otp: true
-  super-admin:
-    bootstrap:
-      dev-default-password: dev-super-admin-CHANGEME
+  packages-to-scan: com.votingapp.auth.controller
 
 logging:
   level:
     com.votingapp: DEBUG
     org.hibernate.SQL: DEBUG
-
-# ============================================================
-# PRODUCTION PROFILE — Render + Supabase
-# ============================================================
----
-spring:
-  config:
-    activate:
-      on-profile: production
-
-  datasource:
-    url: ${SUPABASE_DB_URL}
-    username: ${SUPABASE_DB_USER}
-    password: ${SUPABASE_DB_PASSWORD}
-    hikari:
-      maximum-pool-size: 5
-      minimum-idle: 1
-      connection-timeout: 30000
-
-  flyway:
-    schemas: auth
-    default-schema: auth
-
-  jpa:
-    properties:
-      hibernate:
-        default_schema: auth
-
-springdoc:
-  api-docs:
-    enabled: false
-  swagger-ui:
-    enabled: false
-
-logging:
-  level:
-    root: WARN
-    com.votingapp: INFO

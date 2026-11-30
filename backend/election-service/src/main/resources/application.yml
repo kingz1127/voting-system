@@ -57,6 +57,11 @@ management:
         enabled: true
 
 app:
+  stepup:
+    # true = a force-close must carry a step-up token (the Super Admin re-entered their password in auth-service).
+    # false (default) = original behaviour. Turn on together with STEPUP_SECRET (same value as auth-service).
+    enforcement: ${STEPUP_ENFORCEMENT:false}
+    secret: ${STEPUP_SECRET:}
   outbox:
     poll-interval-ms: 1000
     batch-size: 50

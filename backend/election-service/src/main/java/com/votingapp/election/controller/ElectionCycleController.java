@@ -7,6 +7,7 @@ import com.votingapp.election.entity.ElectionCycle;
 import com.votingapp.election.enums.ElectionStatus;
 import com.votingapp.election.security.AuthenticationPrincipal;
 import com.votingapp.election.security.RequestContext;
+import com.votingapp.election.security.StepUpGate;
 import com.votingapp.election.service.ElectionCycleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -33,9 +35,12 @@ import java.util.UUID;
 public class ElectionCycleController {
 
     private final ElectionCycleService service;
+    private final StepUpGate stepUpGate;
 
-    public ElectionCycleController(ElectionCycleService service) {
+    public ElectionCycleController(ElectionCycleService service,
+                                   StepUpGate stepUpGate) {
         this.service = service;
+        this.stepUpGate = stepUpGate;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -47,7 +52,7 @@ public class ElectionCycleController {
     )
     @ApiResponse(responseCode = "201", description = "Cycle created")
     @ApiResponse(responseCode = "400", description = "Invalid input (e.g., end before start)")
-    @ApiResponse(responseCode = "403", description = "Caller is not SUPER_ADMIN")
+    @ApiResponse(responseCode = "403", description = "Caller is not SUPER_ADMIN, or the password confirmation (X-Step-Up-Token) is missing or invalid")
     public ElectionCycleResponse create(@Valid @RequestBody CreateElectionCycleRequest request) {
         ElectionCycle cycle = service.createCycle(
                 request.year(), request.startDateTime(), request.endDateTime());
@@ -86,8 +91,11 @@ public class ElectionCycleController {
     @ApiResponse(responseCode = "403", description = "Caller is not SUPER_ADMIN")
     @ApiResponse(responseCode = "409", description = "Cycle is already CLOSED")
     public ElectionCycleResponse forceClose(@PathVariable UUID id,
-                                            @Valid @RequestBody ForceCloseRequest request) {
+                                            @Valid @RequestBody ForceCloseRequest request,
+                                            @RequestHeader(value = "X-Step-Up-Token", required = false) String stepUpToken) {
         AuthenticationPrincipal caller = RequestContext.requirePrincipal();
+        // The Super Admin must have re-entered their password (auth-service /auth/step-up) for THIS election.
+        stepUpGate.requireForForceClose(stepUpToken, caller.userId(), id);
         ElectionCycle closed = service.forceClose(id, caller.userId(), request.reason());
         return toResponse(closed);
     }
