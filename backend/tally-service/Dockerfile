@@ -5,16 +5,12 @@ WORKDIR /workspace
 COPY pom.xml ./
 COPY votingapp-common/ votingapp-common/
 COPY api-gateway/pom.xml            api-gateway/pom.xml
-COPY identity-service/pom.xml       identity-service/pom.xml
 COPY auth-service/pom.xml           auth-service/pom.xml
 COPY voter-service/pom.xml          voter-service/pom.xml
 COPY election-service/pom.xml       election-service/pom.xml
-COPY candidate-service/pom.xml      candidate-service/pom.xml
 COPY ballot-service/pom.xml         ballot-service/pom.xml
 COPY tally-service/pom.xml          tally-service/pom.xml
-COPY live-results-service/pom.xml   live-results-service/pom.xml
 COPY notification-service/pom.xml   notification-service/pom.xml
-COPY audit-service/pom.xml          audit-service/pom.xml
 
 COPY tally-service/src/ tally-service/src/
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -Dmaven.wagon.http.retryHandler.count=5 -B -q -pl tally-service -am -DskipTests package
