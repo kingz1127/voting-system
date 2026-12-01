@@ -3,6 +3,9 @@
     "version": ">=5.0.0"
   },
   "build": {
+    "production": {
+      "distribution": "internal"
+    },
     "development": {
       "developmentClient": true,
       "distribution": "internal"
@@ -14,22 +17,15 @@
       "distribution": "store"
     },
     "android": {
-      "platform": "android",
-      "distribution": "internal",
-      "buildType": "apk"
+      "distribution": "internal"
     },
     "android-release": {
-      "platform": "android",
-      "distribution": "store",
-      "buildType": "aab"
+      "distribution": "store"
     },
     "ios": {
-      "platform": "ios",
-      "distribution": "internal",
-      "simulator": false
+      "distribution": "internal"
     },
     "ios-release": {
-      "platform": "ios",
       "distribution": "store"
     }
   },

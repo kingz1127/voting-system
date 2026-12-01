@@ -1,4 +1,9 @@
 {
   "name": "NigerianVotingApp",
-  "displayName": "Nigerian Voting System"
+  "displayName": "Nigerian Voting System",
+  "extra": {
+    "eas": {
+      "projectId": "4b0523e0-d49e-4ac1-b9d0-e416fdf01b73"
+    }
+  }
 }
