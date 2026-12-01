@@ -1,5 +1,5 @@
 
-export type com.votingapp.election.candidate.enums.CandidateStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type CandidateStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface Candidate {
   id: string;
@@ -10,7 +10,7 @@ export interface Candidate {
   jurisdictionValue: string;
   photoRef?: string | null;
   manifesto?: string | null;
-  status: com.votingapp.election.candidate.enums.CandidateStatus;
+  status: CandidateStatus;
   registeredByAdminId: string | null;   // ← backend can send null
   approvedByAdminId: string | null;     // ← was missing
   approvedAt: string | null;            // ← was missing

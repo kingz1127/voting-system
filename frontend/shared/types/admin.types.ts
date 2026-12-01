@@ -20,4 +20,5 @@ export interface AdminAssignment {
   scopeValue: string;
   assignedBy?: string;
   assignedAt?: string;
+  notes?: string;
 }

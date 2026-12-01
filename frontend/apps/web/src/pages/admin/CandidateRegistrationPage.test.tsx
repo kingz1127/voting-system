@@ -62,9 +62,17 @@ describe('CandidateRegistrationPage', () => {
       name: 'Ada',
       partyId: 'p1',
       officeId: 'o1',
+      electionCycleId: 'c1',
       jurisdictionValue: 'LAGOS',
+      photoRef: null,
+      manifesto: null,
       status: 'PENDING',
       registeredByAdminId: 'u1',
+      approvedByAdminId: null,
+      approvedAt: null,
+      rejectionReason: null,
+      createdAt: '',
+      updatedAt: '',
     });
 
     renderPage();

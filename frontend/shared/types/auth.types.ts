@@ -30,7 +30,7 @@ export interface RefreshResponse {
 
 export interface AuthenticatedUser {
   id: string;
-  role: UserRole;
+  role: 'SUPER_ADMIN' | 'ADMIN' | 'VOTER';
   sessionId: string;
   tokenExpiresAt: number;
   email?: string;

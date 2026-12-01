@@ -24,7 +24,23 @@ function setup(role: 'ADMIN' | 'SUPER_ADMIN') {
     { id: 'o1', type: 'GOVERNOR', jurisdictionLevel: 'STATE', jurisdictionValue: 'LAGOS', electionCycleId: 'c1' },
   ]);
   vi.mocked(candidateApi.listForOffice).mockResolvedValue([
-    { id: 'cand1', name: 'Ada', partyId: 'p1', officeId: 'o1', jurisdictionValue: 'LAGOS', status: 'PENDING', registeredByAdminId: 'u1' },
+    {
+      id: 'cand1',
+      name: 'Ada',
+      partyId: 'p1',
+      officeId: 'o1',
+      electionCycleId: 'c1',
+      jurisdictionValue: 'LAGOS',
+      photoRef: null,
+      manifesto: null,
+      status: 'PENDING',
+      registeredByAdminId: 'u1',
+      approvedByAdminId: null,
+      approvedAt: null,
+      rejectionReason: null,
+      createdAt: '',
+      updatedAt: '',
+    },
   ]);
 }
 
