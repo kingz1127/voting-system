@@ -2,6 +2,8 @@ import RNHTMLtoPDF from 'react-native-html-to-pdf';
 import QRCode from 'qrcode';
 import type { VoterProfile } from '@nv/shared';
 
+import { generatePDF } from 'react-native-html-to-pdf';
+
 export interface VoterCardPdfResult {
   filePath: string;
   fileName: string;
@@ -20,6 +22,8 @@ export async function generateVoterCardPdf(p: VoterProfile): Promise<VoterCardPd
   const ward = p.registeredWard || '—';
   const status = p.verificationStatus || 'PENDING';
   const dob = (p as any).dateOfBirth ? formatDob((p as any).dateOfBirth) : '—';
+
+  const out = await generatePDF({ … });
 
   // Real QR code of the VIN — scannable by a BVAS reader
   const qrPayload = `INEC|VIN:${vin}|AIN:${ain}|NAME:${fullName}|STATE:${state}`;
