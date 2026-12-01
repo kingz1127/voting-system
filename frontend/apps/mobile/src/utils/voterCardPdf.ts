@@ -1,8 +1,6 @@
-import RNHTMLtoPDF from 'react-native-html-to-pdf';
+import { generatePDF } from 'react-native-html-to-pdf';
 import QRCode from 'qrcode';
 import type { VoterProfile } from '@nv/shared';
-
-import { generatePDF } from 'react-native-html-to-pdf';
 
 export interface VoterCardPdfResult {
   filePath: string;
@@ -15,17 +13,15 @@ export interface VoterCardPdfResult {
  */
 export async function generateVoterCardPdf(p: VoterProfile): Promise<VoterCardPdfResult> {
   const vin = p.voterId || 'PENDING';
-  const ain = p.appIdentityNumber || '—';
-  const fullName = (p.fullName || '—').toUpperCase();
-  const state = p.registeredState || '—';
-  const lga = p.registeredLga || '—';
-  const ward = p.registeredWard || '—';
+  const ain = p.appIdentityNumber || '-';
+  const fullName = (p.fullName || '-').toUpperCase();
+  const state = p.registeredState || '-';
+  const lga = p.registeredLga || '-';
+  const ward = p.registeredWard || '-';
   const status = p.verificationStatus || 'PENDING';
-  const dob = (p as any).dateOfBirth ? formatDob((p as any).dateOfBirth) : '—';
+  const dob = (p as any).dateOfBirth ? formatDob((p as any).dateOfBirth) : '-';
 
-  const out = await generatePDF({ … });
-
-  // Real QR code of the VIN — scannable by a BVAS reader
+  // Real QR code of the VIN - scannable by a BVAS reader
   const qrPayload = `INEC|VIN:${vin}|AIN:${ain}|NAME:${fullName}|STATE:${state}`;
   const qrDataUri = await QRCode.toDataURL(qrPayload, {
     errorCorrectionLevel: 'M',
@@ -39,7 +35,7 @@ export async function generateVoterCardPdf(p: VoterProfile): Promise<VoterCardPd
   });
 
   const fileName = `INEC_VoterCard_${vin.replace(/[^A-Z0-9]/gi, '')}`;
-  const out = await RNHTMLtoPDF.convert({
+  const out = await generatePDF({
     html,
     fileName,
     base64: false,
@@ -79,7 +75,7 @@ function buildHtml(d: {
 
   .card { background: #151D1B; border: 1.5pt solid #008751; border-radius: 16pt; overflow: hidden; }
 
-  /* ── Front ── */
+  /* Front */
   .header { background: #008751; padding: 12pt 16pt; display: flex; align-items: center; gap: 10pt; }
   .flag { width: 22pt; height: 28pt; display: flex; }
   .flag .s { flex: 1; }
@@ -106,7 +102,7 @@ function buildHtml(d: {
   .footer .left { font-size: 6pt; color: #879489; letter-spacing: 0.4pt; }
   .footer .right { font-size: 6pt; color: #70DB9D; font-weight: 700; letter-spacing: 0.4pt; }
 
-  /* ── Back ── */
+  /* Back */
   .back-header { background: #232C29; padding: 12pt 16pt; border-bottom: 1pt solid rgba(255,255,255,0.08); }
   .back-header .top { color: #DCE4E1; font-size: 9pt; font-weight: 800; letter-spacing: 0.4pt; }
   .back-header .bot { color: #70DB9D; font-size: 7pt; font-weight: 700; margin-top: 2pt; }
@@ -132,7 +128,7 @@ function buildHtml(d: {
 </head>
 <body>
 
-<!-- ═════════ PAGE 1 — FRONT ═════════ -->
+<!-- PAGE 1 - FRONT -->
 <div class="page">
   <div class="watermark">INEC</div>
   <div class="card">
@@ -197,7 +193,7 @@ function buildHtml(d: {
   </div>
 </div>
 
-<!-- ═════════ PAGE 2 — BACK ═════════ -->
+<!-- PAGE 2 - BACK -->
 <div class="page">
   <div class="watermark">INEC</div>
   <div class="card">
@@ -239,7 +235,7 @@ function buildHtml(d: {
 
       <div class="notice">
         <div class="h">CONSTITUTIONAL SAFEGUARDS</div>
-        <div class="p">Strictly single-device bound. Biometric seed signed on device hardware keystore. Voting is by secret ballot — this card does not reveal your candidate selections.</div>
+        <div class="p">Strictly single-device bound. Biometric seed signed on device hardware keystore. Voting is by secret ballot - this card does not reveal your candidate selections.</div>
       </div>
     </div>
 
