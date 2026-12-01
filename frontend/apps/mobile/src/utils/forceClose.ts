@@ -1,3 +1,5 @@
+/** Must equal StepUpToken.ACTION_ELECTION_FORCE_CLOSE on the server. */
+export const STEP_UP_ACTION = 'ELECTION_FORCE_CLOSE';
 export const REASON_MIN = 10;
 export const REASON_MAX = 500; // ForceCloseRequest: @NotBlank @Size(max = 500)
 
@@ -17,7 +19,7 @@ export function reasonError(reason: string): string | null {
   return null;
 }
 
-/** Everything the three safeguards must satisfy before the hold button is enabled. */
-export function canForceClose(reason: string, typed: string, year: number): boolean {
-  return reasonError(reason) === null && phraseMatches(typed, year);
+/** Everything the four safeguards must satisfy before the hold button is enabled. */
+export function canForceClose(reason: string, typed: string, year: number, password: string): boolean {
+  return reasonError(reason) === null && phraseMatches(typed, year) && password.length > 0;
 }

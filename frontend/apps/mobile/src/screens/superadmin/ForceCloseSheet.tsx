@@ -42,17 +42,19 @@ export function ForceCloseSheet({
   const insets = useSafeAreaInsets();
   const [reason, setReason] = useState('');
   const [typed, setTyped] = useState('');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<ElectionCycleResponse | null>(null);
   const [touched, setTouched] = useState(false);
 
   const phrase = confirmPhrase(cycle.year);
-  const ready = canForceClose(reason, typed, cycle.year);
+  const ready = canForceClose(reason, typed, cycle.year, password);
 
   function reset() {
     setReason('');
     setTyped('');
+    setPassword('');
     setError(null);
     setDone(null);
     setTouched(false);
@@ -71,16 +73,31 @@ export function ForceCloseSheet({
     if (!ready || busy) return;
     setBusy(true);
     setError(null);
+    let stage: 'password' | 'close' = 'password';
     try {
-      const updated = await electionAdminApi.forceClose(cycle.id, reason.trim());
+      // 1) prove it is really you, right now (auth-service checks the password)
+      const { stepUpToken } = await electionAdminApi.stepUp(password, cycle.id);
+      setPassword(''); // never keep the password longer than needed
+      // 2) close, carrying that proof
+      stage = 'close';
+      const updated = await electionAdminApi.forceClose(cycle.id, reason.trim(), stepUpToken);
       setDone(updated);
     } catch (e) {
       const n = normalizeApiError(e);
-      setError(
-        n.status === 409 || n.status === 400
-          ? `${n.message} Pull to refresh the list: this election may already be closed.`
-          : n.message,
-      );
+      if (stage === 'password') {
+        setPassword('');
+        if (n.status === 400) setError('Incorrect password. Try again.');
+        else if (n.status === 429) setError(n.message);
+        else if (n.status === 503) setError('Password confirmation is not set up on the server yet. Ask your administrator to set STEPUP_SECRET.');
+        else setError(n.message);
+      } else if (n.status === 403) {
+        setPassword('');
+        setError('The password confirmation expired or is not valid. Enter your password and hold again.');
+      } else if (n.status === 409 || n.status === 400) {
+        setError(`${n.message} Pull to refresh the list: this election may already be closed.`);
+      } else {
+        setError(n.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -168,6 +185,24 @@ export function ForceCloseSheet({
                     placeholderTextColor={colors.textDisabled}
                     selectionColor={colors.primary}
                     accessibilityLabel={`Type ${phrase} to unlock`}
+                    style={[box(false), { height: 48 }]}
+                  />
+                </Field>
+
+                <Field label="Your password" hint="Checked by the login service. Needed for every close, even if you are signed in.">
+                  <TextInput
+                    value={password}
+                    onChangeText={setPassword}
+                    editable={!busy}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="password"
+                    textContentType="password"
+                    placeholder="Password"
+                    placeholderTextColor={colors.textDisabled}
+                    selectionColor={colors.primary}
+                    accessibilityLabel="Your password"
                     style={[box(false), { height: 48 }]}
                   />
                 </Field>
