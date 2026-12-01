@@ -95,7 +95,6 @@ import React, { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
-import type { AdminAssignment } from '@nv/shared';
 import { adminApi } from '../../api/adminApi';
 import { normalizeApiError } from '../../api/client';
 import type { RootState } from '../../store';

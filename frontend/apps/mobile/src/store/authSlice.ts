@@ -1,6 +1,14 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { AuthenticatedUser } from '@nv/shared';
 
+export interface AuthUser {
+  sub: string;
+  role: string;
+  fullName?: string;
+  email?: string;
+  exp?: number;
+}
+
 export interface AuthState {
   user: AuthenticatedUser | null;
   pendingChallengeToken: string | null;

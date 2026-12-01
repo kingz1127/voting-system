@@ -243,7 +243,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { authApi } from '../../api/authApi';
 import { normalizeApiError, setAccessTokenInMemory } from '../../api/client';
 import { decodeJwt } from '../../api/jwt';
-import { challengeIssued, sessionError, sessionStarted } from '../../store/authSlice';
+import type { LoginRequest } from '@nv/shared';
+import { sessionError, sessionStarted } from '../../store/authSlice';
 import { ActionButton } from '../../components/ActionButton';
 import { Field } from '../../components/Field';
 import { Icon } from '../../components/Icon';
@@ -257,7 +258,7 @@ import type { AuthStackParamList } from '../../navigation/AuthStack';
 import { mustChangePasswordSet } from '../../store/authSlice';
 
 
-type Props = NativeStackScreenProps<AuthStackParamList, 'AdminLogin'>;
+type Props = NativeStackScreenProps<AuthStackParamList>;
 
 export function AdminLoginScreen({ navigation }: Props) {
   const reduce = useReducedMotion();

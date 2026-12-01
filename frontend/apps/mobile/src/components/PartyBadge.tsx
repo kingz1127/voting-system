@@ -8,8 +8,8 @@ interface Props {
 
 export function PartyBadge({ party }: Props) {
   const p = party.toUpperCase();
-  let bg = colors.surface;
-  let text = colors.text;
+  let bg: string = colors.surface;
+  let text: string = colors.text;
 
   if (p.includes('LABOUR') || p.includes('LP')) {
     bg = 'rgba(16, 185, 129, 0.2)';

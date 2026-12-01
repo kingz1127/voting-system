@@ -276,7 +276,6 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { CandidateRegistrationRequest } from '@nv/shared';
 import { candidateApi } from '../../api/candidateApi';
 import { electionApi } from '../../api/electionApi';
-import { partyApi } from '../../api/partyApi';
 import { normalizeApiError } from '../../api/client';
 import { Button } from '../../components/Button';
 import { TextInput } from '../../components/TextInput';
@@ -300,14 +299,9 @@ export function CandidateRegistrationScreen() {
     enabled: !!activeCycle,
     staleTime: 60_000,
   });
-  const partiesQuery = useQuery({
-    queryKey: ['parties'],
-    queryFn: () => partyApi.list(),
-    staleTime: 5 * 60_000,
-  });
 
-  const [officeId, setOfficeId] = useState('');
-  const [partyId, setPartyId] = useState('');
+  const [officeId] = useState('');
+  const [partyId] = useState('');
   const [name, setName] = useState('');
   const [manifesto, setManifesto] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -339,6 +333,7 @@ export function CandidateRegistrationScreen() {
       name: name.trim(),
       partyId,
       officeId,
+      electionCycleId: activeCycle?.id ?? '',
       jurisdictionValue: selectedOffice.jurisdictionValue,
       manifesto: manifesto.trim() || null,
       photoRef: null,

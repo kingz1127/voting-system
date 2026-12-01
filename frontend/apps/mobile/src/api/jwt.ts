@@ -83,9 +83,9 @@
 
 
 import { Buffer } from 'buffer';
-import type { AuthUser } from '../store/authSlice';
+import type { AuthenticatedUser } from '@nv/shared';
 
-export function decodeJwt(token: string): AuthUser {
+export function decodeJwt(token: string): AuthenticatedUser {
   if (!token || typeof token !== 'string') {
     throw new Error('Token must be a non-empty string.');
   }
@@ -106,11 +106,11 @@ export function decodeJwt(token: string): AuthUser {
     }
 
     return {
-      sub: payload.sub,
-      role: (payload.role || payload.roles?.[0] || 'VOTER').toUpperCase(),
-      fullName: payload.fullName || payload.name,
+      id: payload.sub,
+      role: (payload.role || payload.roles?.[0] || 'VOTER') as 'SUPER_ADMIN' | 'ADMIN' | 'VOTER',
+      sessionId: payload.sessionId || '',
+      tokenExpiresAt: typeof payload.exp === 'number' ? payload.exp : 0,
       email: payload.email,
-      exp: payload.exp,
     };
   } catch (err: any) {
     throw new Error(`Failed to decode authentication token: ${err.message}`);

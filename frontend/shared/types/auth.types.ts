@@ -3,7 +3,7 @@ export interface LoginRequest {
   loginId: string;
   password: string;
   deviceId: string;
-  forceLogout?: boolean;
+  forceLogout: boolean;
 }
 
 export interface AuthResponse {

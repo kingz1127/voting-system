@@ -151,10 +151,10 @@ import { Icon } from '../../components/Icon';
 import { colors, radius, spacing, typography } from '../../theme';
 import type { VoterStackParamList } from '../../navigation/VoterStack';
 
-type Props = NativeStackScreenProps<VoterStackParamList, 'VoteReceipt'>;
+type Props = NativeStackScreenProps<VoterStackParamList>;
 
 export function VoteReceiptScreen({ navigation, route }: Props) {
-  const { ballotToken, acceptedAt } = route.params;
+  const { ballotToken, acceptedAt } = route.params as { ballotToken: string; acceptedAt: string };
 
   async function handleShare() {
     try {

@@ -194,7 +194,7 @@ export function AdminDashboardScreen() {
         </View>
         <Text style={styles.title}>Supervisory Overview</Text>
         <Text style={styles.sub}>
-          Officer session: <Text style={{ color: colors.text, fontWeight: '700' }}>{user?.sub || 'Authenticated'}</Text>
+          Officer session: <Text style={{ color: colors.text, fontWeight: '700' }}>{user?.id || 'Authenticated'}</Text>
         </Text>
       </View>
 

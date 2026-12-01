@@ -40,6 +40,14 @@ export const colors = {
   infoSubtle: 'rgba(141,248,183,0.10)',
 
   overlay: 'rgba(0,0,0,0.8)',
+
+  // Nigerian political party colors (used by PartyBadge)
+  partyAPC: '#3B82F6',    // blue
+  partyPDP: '#EF4444',    // red
+  partyLP: '#10B981',     // green
+  partyNNPP: '#8B5CF6',   // purple
+
+  borderEmerald: '#10B981',
 } as const;
 
 export type Colors = typeof colors;

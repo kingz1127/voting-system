@@ -282,7 +282,7 @@ import { Notice } from '../../components/AuthScaffold';
 import { colors, radius, spacing, typography } from '../../theme';
 import type { VoterStackParamList } from '../../navigation/VoterStack';
 
-type Props = NativeStackScreenProps<VoterStackParamList, 'VoteConfirm'>;
+type Props = NativeStackScreenProps<VoterStackParamList>;
 
 export function VoteConfirmScreen({ navigation, route }: Props) {
   const p = (route?.params ?? {}) as any;
@@ -322,7 +322,7 @@ export function VoteConfirmScreen({ navigation, route }: Props) {
     mutationFn: voteApi.castVote,
     onSuccess: (data) => {
       setBiometricOpen(false);
-      navigation.replace('VoteReceipt', {
+      (navigation as any).replace('VoteReceipt', {
         ballotToken: data?.ballotToken ?? `TKN-${Date.now().toString(16).toUpperCase()}`,
         acceptedAt: data?.acceptedAt ?? new Date().toISOString(),
       });

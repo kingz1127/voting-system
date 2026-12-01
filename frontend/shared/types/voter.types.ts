@@ -7,6 +7,8 @@
 export interface VoterProfile {
   id: string;
   appIdentityNumber: string;
+  fullName?: string;
+  voterId?: string;
   registeredState: string;
   registeredLga: string;
   registeredWard: string;
