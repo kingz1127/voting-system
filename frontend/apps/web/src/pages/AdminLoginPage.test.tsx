@@ -36,33 +36,35 @@ describe('AdminLoginPage', () => {
 
   it('shows validation errors when fields are empty', async () => {
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: /sign in as admin/i }));
-    expect(await screen.findByText(/enter your admin username/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /sign in to workspace/i }));
+    expect(await screen.findByText(/enter your email or login id/i)).toBeInTheDocument();
     expect(screen.getByText(/enter your password/i)).toBeInTheDocument();
     expect(authApi.login).not.toHaveBeenCalled();
   });
 
-  it('always sends username, never voterId', async () => {
+  it('always sends loginId (never the old username field)', async () => {
     vi.mocked(authApi.login as any).mockResolvedValueOnce({
-  accessToken: fakeJwt({ sub: 'u2', role: 'SUPER_ADMIN', exp: Math.floor(Date.now() / 1000) + 600 }),
-  accessTokenExpiresAt: '2027-01-01T00:00:00Z',
-  refreshToken: 'r2',
-  sessionId: 's1',
-  role: 'SUPER_ADMIN',
-  requiresPasswordChange: false,
-});
+      accessToken: fakeJwt({ sub: 'u2', role: 'SUPER_ADMIN', exp: Math.floor(Date.now() / 1000) + 600 }),
+      accessTokenExpiresAt: '2027-01-01T00:00:00Z',
+      refreshToken: 'r2',
+      sessionId: 's1',
+      role: 'SUPER_ADMIN',
+      requiresPasswordChange: false,
+    });
 
     renderPage();
-    await userEvent.type(screen.getByLabelText(/admin username/i), 'superadmin');
+    await userEvent.type(screen.getByLabelText(/email or login id/i), 'superadmin');
     await userEvent.type(screen.getByLabelText(/^password$/i), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: /sign in as admin/i }));
+    await userEvent.click(screen.getByRole('button', { name: /sign in to workspace/i }));
 
     await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(1));
-    expect(authApi.login).toHaveBeenCalledWith({
-      username: 'superadmin',
-      password: 'pw',
-      deviceId: 'test-device-id',
-    });
+    expect(authApi.login).toHaveBeenCalledWith(
+      expect.objectContaining({
+        loginId: 'superadmin',
+        password: 'pw',
+        deviceId: 'test-device-id',
+      }),
+    );
   });
 
   it('surfaces backend detail on 403 (pending verification)', async () => {
@@ -85,9 +87,9 @@ describe('AdminLoginPage', () => {
     });
 
     renderPage();
-    await userEvent.type(screen.getByLabelText(/admin username/i), 'pending-admin');
+    await userEvent.type(screen.getByLabelText(/email or login id/i), 'pending-admin');
     await userEvent.type(screen.getByLabelText(/^password$/i), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: /sign in as admin/i }));
+    await userEvent.click(screen.getByRole('button', { name: /sign in to workspace/i }));
 
     expect(
       await screen.findByText(/account pending verification/i),

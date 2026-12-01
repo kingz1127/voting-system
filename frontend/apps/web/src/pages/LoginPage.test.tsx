@@ -42,15 +42,15 @@ describe('LoginPage (voter)', () => {
     expect(authApi.login).not.toHaveBeenCalled();
   });
 
-  it('always sends voterId, never username', async () => {
+  it('always sends loginId (never the old voterId field)', async () => {
     vi.mocked(authApi.login as any).mockResolvedValueOnce({
-  accessToken: fakeJwt({ sub: 'u2', role: 'SUPER_ADMIN', exp: Math.floor(Date.now() / 1000) + 600 }),
-  accessTokenExpiresAt: '2027-01-01T00:00:00Z',
-  refreshToken: 'r2',
-  sessionId: 's1',
-  role: 'SUPER_ADMIN',
-  requiresPasswordChange: false,
-});
+      accessToken: fakeJwt({ sub: 'u2', role: 'VOTER', exp: Math.floor(Date.now() / 1000) + 600 }),
+      accessTokenExpiresAt: '2027-01-01T00:00:00Z',
+      refreshToken: 'r2',
+      sessionId: 's1',
+      role: 'VOTER',
+      requiresPasswordChange: false,
+    });
 
     renderLogin();
     await userEvent.type(screen.getByLabelText(/voter id/i), 'VTR-2026-X1Y2Z3');
@@ -59,16 +59,17 @@ describe('LoginPage (voter)', () => {
 
     await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(1));
     expect(authApi.login).toHaveBeenCalledWith({
-      voterId: 'VTR-2026-X1Y2Z3',
+      loginId: 'VTR-2026-X1Y2Z3',
       password: 'pw',
       deviceId: 'test-device-id',
+      forceLogout: true,
     });
   });
 
-  it('links to the admin login page', () => {
+  it('links to registration and recovery', () => {
     renderLogin();
-    const link = screen.getByRole('link', { name: /sign in here/i });
-    expect(link).toHaveAttribute('href', '/admin/login');
+    expect(screen.getByRole('link', { name: /apply to register/i })).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('link', { name: /recover your account/i })).toHaveAttribute('href', '/recovery');
   });
 
   it('renders the disclaimer', () => {

@@ -38,16 +38,16 @@ describe('LiveResultsPage', () => {
   it('shows "no elections yet" when none exist', async () => {
     vi.mocked(electionApi.listCycles).mockResolvedValueOnce([]);
     renderPage();
-    expect(await screen.findByText(/no elections have been created/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no election cycles have been created yet/i)).toBeInTheDocument();
   });
 
-  it('shows "no offices yet" when cycle has no offices', async () => {
+  it('shows empty tallies message when cycle has no offices', async () => {
     vi.mocked(electionApi.listCycles).mockResolvedValueOnce([
       { id: 'c1', year: 2027, startDateTime: '', endDateTime: '', status: 'ACTIVE' },
     ]);
     vi.mocked(electionApi.listOffices).mockResolvedValueOnce([]);
     renderPage();
-    expect(await screen.findByText(/no offices yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no votes tallied yet/i)).toBeInTheDocument();
   });
 
   it('renders a candidate bar when a snapshot exists', async () => {
@@ -66,13 +66,13 @@ describe('LiveResultsPage', () => {
       updatedAt: '2026-10-25T14:32:00Z',
     });
     renderPage();
-    expect(await screen.findByText('1,234')).toBeInTheDocument();
+    expect(await screen.findByText(/1,234\s*votes/i)).toBeInTheDocument();
   });
 
   it('renders the public disclaimer', async () => {
     vi.mocked(electionApi.listCycles).mockResolvedValueOnce([]);
     renderPage();
-    await screen.findByText(/no elections/i);
+    await screen.findByText(/no election cycles/i);
     expect(screen.getByRole('note', { name: /project disclaimer/i })).toBeInTheDocument();
   });
 });

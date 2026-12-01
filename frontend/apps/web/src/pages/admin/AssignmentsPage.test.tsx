@@ -1,15 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { AssignmentsPage } from './AssignmentsPage';
 import { useAuthStore } from '../../store/authStore';
-
-vi.mock('../../api/adminApi', () => ({
-  adminApi: { assignmentsFor: vi.fn(), createAssignment: vi.fn(), deleteAssignment: vi.fn() },
-}));
-
-import { adminApi } from '../../api/adminApi';
 
 function renderPage() {
   useAuthStore.setState({
@@ -28,21 +22,26 @@ function renderPage() {
 }
 
 describe('AssignmentsPage', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('shows the empty state when the admin has no assignments', async () => {
-    vi.mocked(adminApi.assignmentsFor).mockResolvedValueOnce([]);
-    renderPage();
-    expect(await screen.findByText(/no assignments yet/i)).toBeInTheDocument();
+  beforeEach(() => {
+    useAuthStore.getState().logout?.();
   });
 
-  it('lists existing assignments', async () => {
-    vi.mocked(adminApi.assignmentsFor).mockResolvedValueOnce([
-      { id: 'a1', adminId: 'admin-uuid', scopeType: 'OFFICE', scopeValue: 'office-uuid' },
-      { id: 'a2', adminId: 'admin-uuid', scopeType: 'JURISDICTION', scopeValue: 'LAGOS:IKEJA' },
-    ]);
+  it('shows the scoped access status panel for a signed-in admin', async () => {
     renderPage();
-    expect(await screen.findByText('office-uuid')).toBeInTheDocument();
-    expect(screen.getByText('LAGOS:IKEJA')).toBeInTheDocument();
+    expect(await screen.findByText(/scoped access active/i)).toBeInTheDocument();
+    expect(screen.getByText(/electoral scope authorization/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /register candidate in scope/i })).toHaveAttribute(
+      'href',
+      '/admin/candidates/register',
+    );
+    expect(screen.getByRole('link', { name: /review voters in scope/i })).toHaveAttribute(
+      'href',
+      '/support/pending',
+    );
+  });
+
+  it('renders the project disclaimer', () => {
+    renderPage();
+    expect(screen.getByRole('note', { name: /project disclaimer/i })).toBeInTheDocument();
   });
 });
