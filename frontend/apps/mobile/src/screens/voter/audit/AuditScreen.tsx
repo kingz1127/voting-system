@@ -17,10 +17,10 @@ import {
   failureText,
   shortHash,
   sizeEstimate,
-} from "../../utils/auditText";
+} from "../../../utils/auditText";          // ← three levels up
 import { formatDateTime, formatNumber, titleCase } from "../../../utils/format";
 import { OfficeTabs } from "../ballot/OfficeTabs";
-import { Card, ResultRow, Stat } from "./audit/AuditParts";
+import { Card, ResultRow, Stat } from "./AuditParts";   // ← same folder
 import { officeMeta } from "../officeMeta";
 
 type Hub = ReturnType<typeof useVoterHub>;
