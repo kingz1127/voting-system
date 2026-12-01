@@ -45,7 +45,7 @@ describe('AdminDashboardPage', () => {
 
   it('shows the active election year and close date', async () => {
     renderPage();
-    expect(await screen.findByText(/2027/)).toBeInTheDocument();
+    expect(await screen.findByText(/2027\s*Cycle/i)).toBeInTheDocument();
     expect(screen.getByText(/closes:/i)).toBeInTheDocument();
   });
 });

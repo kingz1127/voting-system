@@ -6,15 +6,21 @@ import { MemoryRouter } from 'react-router-dom';
 import { CandidateRegistrationPage } from './CandidateRegistrationPage';
 import { useAuthStore } from '../../store/authStore';
 
-vi.mock('../../api/candidateApi', () => ({ candidateApi: { register: vi.fn(), listForOffice: vi.fn(), approve: vi.fn(), reject: vi.fn() } }));
-vi.mock('../../api/electionApi', () => ({ electionApi: { listCycles: vi.fn(), listOffices: vi.fn(), getCycle: vi.fn() } }));
-vi.mock('../../api/partyApi', () => ({ partyApi: { list: vi.fn() } }));
+vi.mock('../../api/candidateApi', () => ({
+  candidateApi: { register: vi.fn() },
+}));
+vi.mock('../../api/electionApi', () => ({
+  electionApi: { listCycles: vi.fn(), listOffices: vi.fn() },
+}));
+vi.mock('../../api/partyApi', () => ({
+  partyApi: { list: vi.fn() },
+}));
 
 import { candidateApi } from '../../api/candidateApi';
 import { electionApi } from '../../api/electionApi';
 import { partyApi } from '../../api/partyApi';
 
-function setup() {
+function renderPage() {
   useAuthStore.setState({
     user: { id: 'u1', role: 'ADMIN', tokenExpiresAt: Math.floor(Date.now() / 1000) + 600, sessionId: 's1' },
     isAuthenticated: true,
@@ -24,14 +30,15 @@ function setup() {
     { id: 'c1', year: 2027, startDateTime: '', endDateTime: '', status: 'ACTIVE' },
   ]);
   vi.mocked(electionApi.listOffices).mockResolvedValue([
-    { id: 'o1', type: 'GOVERNOR', jurisdictionLevel: 'STATE', jurisdictionValue: 'LAGOS', electionCycleId: 'c1' },
+    {
+      id: 'o1',
+      type: 'GOVERNOR',
+      jurisdictionLevel: 'STATE',
+      jurisdictionValue: 'LAGOS',
+      electionCycleId: 'c1',
+    },
   ]);
-  vi.mocked(partyApi.list).mockResolvedValue([
-    { id: 'p1', name: 'Party A' },
-  ]);
-}
-
-function renderPage() {
+  vi.mocked(partyApi.list).mockResolvedValue([{ id: 'p1', name: 'Party A', abbreviation: 'PA' } as any]);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -44,15 +51,15 @@ function renderPage() {
 
 describe('CandidateRegistrationPage', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    setup();
+    vi.mocked(candidateApi.register).mockReset();
   });
 
   it('shows validation errors when required fields are missing', async () => {
     renderPage();
-    await screen.findByLabelText(/office/i);
+    await screen.findByText(/party a/i);
     await userEvent.click(screen.getByRole('button', { name: /register candidate/i }));
-    expect(await screen.findByText(/select an office/i)).toBeInTheDocument();
+    expect(await screen.findByText('Select an office.')).toBeInTheDocument();
+    expect(screen.getByText('Select a party.')).toBeInTheDocument();
     expect(candidateApi.register).not.toHaveBeenCalled();
   });
 
@@ -77,9 +84,9 @@ describe('CandidateRegistrationPage', () => {
 
     renderPage();
     await screen.findByText(/party a/i);
-    await userEvent.selectOptions(screen.getByLabelText(/office/i), 'o1');
-    await userEvent.selectOptions(screen.getByLabelText(/party/i), 'p1');
-    await userEvent.type(screen.getByLabelText(/candidate name/i), 'Ada');
+    await userEvent.selectOptions(screen.getByLabelText(/electoral office/i), 'o1');
+    await userEvent.selectOptions(screen.getByLabelText(/political party/i), 'p1');
+    await userEvent.type(screen.getByLabelText(/candidate full legal name/i), 'Ada');
     await userEvent.click(screen.getByRole('button', { name: /register candidate/i }));
 
     await waitFor(() => expect(candidateApi.register).toHaveBeenCalledTimes(1));
@@ -115,9 +122,9 @@ describe('CandidateRegistrationPage', () => {
 
     renderPage();
     await screen.findByText(/party a/i);
-    await userEvent.selectOptions(screen.getByLabelText(/office/i), 'o1');
-    await userEvent.selectOptions(screen.getByLabelText(/party/i), 'p1');
-    await userEvent.type(screen.getByLabelText(/candidate name/i), 'Ada');
+    await userEvent.selectOptions(screen.getByLabelText(/electoral office/i), 'o1');
+    await userEvent.selectOptions(screen.getByLabelText(/political party/i), 'p1');
+    await userEvent.type(screen.getByLabelText(/candidate full legal name/i), 'Ada');
     await userEvent.click(screen.getByRole('button', { name: /register candidate/i }));
 
     expect(await screen.findByText(/admin scope does not cover lagos state/i)).toBeInTheDocument();

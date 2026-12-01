@@ -62,7 +62,7 @@ export function SuperAdminDashboardPage() {
               <p className="text-sm text-danger mt-2">{normalizeApiError(cyclesQuery.error).message}</p>
             ) : (
               <p className="text-3xl font-extrabold text-text dark:text-white mt-1">
-                {cyclesQuery.data?.length ?? 0}
+                {cyclesQuery.data && cyclesQuery.data.length > 0 ? cyclesQuery.data.length : '—'}
               </p>
             )}
             <p className="text-xs text-text-muted dark:text-gray-400">
@@ -85,7 +85,7 @@ export function SuperAdminDashboardPage() {
               <p className="text-sm text-danger mt-2">{normalizeApiError(queueQuery.error).message}</p>
             ) : (
               <p className="text-3xl font-extrabold text-text dark:text-white mt-1">
-                {queueQuery.data?.totalElements ?? 0}
+                {queueQuery.data?.totalElements ? queueQuery.data.totalElements : '—'}
               </p>
             )}
             <p className="text-xs text-text-muted dark:text-gray-400">Applications awaiting identity review</p>
@@ -98,10 +98,14 @@ export function SuperAdminDashboardPage() {
         <div className="card dark:bg-surface-raisedDark dark:border-surface-borderDark flex flex-col justify-between">
           <div>
             <span className="text-xs font-bold text-text-muted dark:text-gray-400 uppercase tracking-wider">
-              Live Aggregate Results
+              Voter Turnout
             </span>
-            <p className="text-xs text-text-muted dark:text-gray-400 mt-2">
-              Inspect real-time vote aggregates streamed directly from the live websocket feed.
+            {/* votedCount is not implemented on the backend — never render 0. */}
+            <p className="text-3xl font-extrabold text-text-muted dark:text-gray-400 mt-1">
+              Not available
+            </p>
+            <p className="text-xs text-text-muted dark:text-gray-400">
+              Live aggregate results — see the results dashboard.
             </p>
           </div>
           <Link to="/results" className="text-sm font-semibold text-primary hover:underline mt-4 inline-block">
@@ -167,7 +171,7 @@ export function SuperAdminDashboardPage() {
         ) : auditQuery.isError ? (
           <p className="text-xs text-danger">{normalizeApiError(auditQuery.error).message}</p>
         ) : !Array.isArray(auditQuery.data?.content) || auditQuery.data.content.length === 0 ? (
-          <p className="text-xs text-text-muted dark:text-gray-400">No audit events logged yet.</p>
+          <p className="text-xs text-text-muted dark:text-gray-400">No audit events yet.</p>
         ) : (
           <>
             <div className="border border-border dark:border-surface-borderDark rounded-md overflow-hidden divide-y divide-border dark:divide-surface-borderDark text-xs">

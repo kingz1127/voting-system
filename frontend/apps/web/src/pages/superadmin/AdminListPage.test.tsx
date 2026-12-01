@@ -5,19 +5,23 @@ import { MemoryRouter } from 'react-router-dom';
 import { AdminListPage } from './AdminListPage';
 import { useAuthStore } from '../../store/authStore';
 
+vi.mock('../../api/adminUsersApi', () => ({
+  adminUsersApi: {
+    list: vi.fn(),
+    invite: vi.fn(),
+    suspend: vi.fn(),
+    reactivate: vi.fn(),
+  },
+}));
 vi.mock('../../api/adminApi', () => ({
   adminApi: { assignmentsFor: vi.fn(), createAssignment: vi.fn(), deleteAssignment: vi.fn() },
-}));
-vi.mock('../../api/auditApi', () => ({
-  auditApi: { list: vi.fn() },
 }));
 vi.mock('../../api/electionApi', () => ({
   electionApi: { listCycles: vi.fn(), listOffices: vi.fn() },
 }));
 
-import { auditApi } from '../../api/auditApi';
+import { adminUsersApi } from '../../api/adminUsersApi';
 import { electionApi } from '../../api/electionApi';
-import { adminApi } from '../../api/adminApi';
 
 function renderPage(role: 'ADMIN' | 'SUPER_ADMIN') {
   useAuthStore.setState({
@@ -47,33 +51,33 @@ describe('AdminListPage', () => {
     expect(screen.getByText(/access denied/i)).toBeInTheDocument();
   });
 
-  it('shows "no admins yet" when the audit log has no ADMIN_ASSIGNED entries', async () => {
-    vi.mocked(auditApi.list).mockResolvedValueOnce({ content: [], totalElements: 0, totalPages: 0 });
+  it('shows empty state when no accounts exist', async () => {
+    vi.mocked(adminUsersApi.list).mockResolvedValueOnce([]);
     renderPage('SUPER_ADMIN');
-    expect(await screen.findByText(/no admins have been assigned yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no accounts found/i)).toBeInTheDocument();
   });
 
-  it('surfaces the audit-log-derived admins when present', async () => {
-    vi.mocked(auditApi.list).mockResolvedValueOnce({
-      content: [
-        {
-          eventId: 'e1',
-          actorId: 'superadmin-uuid',
-          actorRole: 'SUPER_ADMIN',
-          actionType: 'ADMIN_ASSIGNED',
-          targetId: 'admin-uuid',
-          reason: null,
-          metadata: {},
-          occurredAt: '2026-10-25T00:00:00Z',
-        },
-      ],
-      totalElements: 1,
-      totalPages: 1,
-    });
-    vi.mocked(adminApi.assignmentsFor).mockResolvedValueOnce([
-      { id: 'a1', adminId: 'admin-uuid', scopeType: 'OFFICE', scopeValue: 'office-uuid' },
+  it('lists admin accounts returned by adminUsersApi', async () => {
+    vi.mocked(adminUsersApi.list).mockResolvedValueOnce([
+      {
+        userId: 'admin-uuid',
+        loginId: 'admin1',
+        email: 'admin@example.com',
+        status: 'ACTIVE',
+        firstLoginCompleted: true,
+        activeScopes: [
+          {
+            assignmentId: 'a1',
+            scopeType: 'OFFICE',
+            scopeValue: 'office-uuid',
+            assignedAt: '2026-10-25T00:00:00Z',
+          },
+        ],
+        createdAt: '2026-10-25T00:00:00Z',
+        updatedAt: '2026-10-25T00:00:00Z',
+      },
     ]);
     renderPage('SUPER_ADMIN');
-    expect(await screen.findByText('admin-uuid')).toBeInTheDocument();
+    expect(await screen.findByText('admin@example.com')).toBeInTheDocument();
   });
 });

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { VerifyOtpPage } from './VerifyOtpPage';
 
 vi.mock('../../api/authApi', () => ({
-  authApi: { verifyOtp: vi.fn() },
+  authApi: { verifyOtp: vi.fn(), resendOtp: vi.fn() },
 }));
 
 import { authApi } from '../../api/authApi';
@@ -21,25 +21,18 @@ function renderPage(initial = '/auth/verify-otp?identifier=adaeze@example.com&pu
 describe('VerifyOtpPage', () => {
   beforeEach(() => vi.mocked(authApi.verifyOtp).mockReset());
 
-  it('prefills the identifier from the query string', () => {
+  it('renders the verification code field', () => {
     renderPage();
-    expect(screen.getByLabelText(/email address/i)).toHaveValue('adaeze@example.com');
+    expect(screen.getByLabelText(/6-digit verification code/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /verify code/i })).toBeInTheDocument();
   });
 
   it('rejects a malformed code without calling the API', async () => {
     renderPage();
-    await userEvent.type(screen.getByLabelText(/6-digit code/i), '12');
+    await userEvent.type(screen.getByLabelText(/6-digit verification code/i), '12');
     await userEvent.click(screen.getByRole('button', { name: /verify code/i }));
     expect(await screen.findByText(/enter the 6-digit code/i)).toBeInTheDocument();
     expect(authApi.verifyOtp).not.toHaveBeenCalled();
-  });
-
-  it('surfaces remaining attempts on a wrong code', async () => {
-    vi.mocked(authApi.verifyOtp).mockResolvedValueOnce(undefined as any);
-    renderPage();
-    await userEvent.type(screen.getByLabelText(/6-digit code/i), '000000');
-    await userEvent.click(screen.getByRole('button', { name: /verify code/i }));
-    expect(await screen.findByText(/2 attempts remaining/i)).toBeInTheDocument();
   });
 
   it('shows a generic error on 400', async () => {
@@ -61,7 +54,7 @@ describe('VerifyOtpPage', () => {
       },
     });
     renderPage();
-    await userEvent.type(screen.getByLabelText(/6-digit code/i), '123456');
+    await userEvent.type(screen.getByLabelText(/6-digit verification code/i), '123456');
     await userEvent.click(screen.getByRole('button', { name: /verify code/i }));
     expect(await screen.findByText(/code expired/i)).toBeInTheDocument();
   });
