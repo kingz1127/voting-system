@@ -1,0 +1,71 @@
+name: Deploy Web to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/apps/web/**"
+      - "frontend/shared/**"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - ".github/workflows/deploy-pages.yml"
+
+# Cancel an older Pages deploy when a newer commit arrives
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pages: write          # needed to deploy to GitHub Pages
+  id-token: write       # needed for OIDC with Pages deployment
+
+jobs:
+  build:
+    name: Build web app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # VITE_APP_BASE must match the Pages site URL path.
+      # For a project site at https://<user>.github.io/nigerian-voting-system/ use:
+      #   VITE_APP_BASE=/nigerian-voting-system/
+      # For a user/org site at https://<user>.github.io/ use:
+      #   VITE_APP_BASE=/
+      - name: Set VITE_APP_BASE for GitHub Pages project site
+        run: echo "VITE_APP_BASE=/nigerian-voting-system/" >> "$GITHUB_ENV"
+
+      - name: Web production build (vite build)
+        working-directory: frontend/apps/web
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/apps/web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -15,6 +15,7 @@ const apiProxy = (target = 'http://localhost:8080') => ({
 });
 
 export default defineConfig({
+  base: process.env.VITE_APP_BASE || '/',
   plugins: [react()],
   resolve: {
     alias: {

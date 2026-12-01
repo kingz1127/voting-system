@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Install — Nigerian Voting System (Demo)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 24px; background: #f3f4f6; color: #111827; }
+    .max { max-width: 480px; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p.sub { font-size: 14px; color: #6b7280; margin: 0 0 24px; }
+    .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 16px; }
+    .card h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+    .qr { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 12px 0; }
+    .qr img { width: 170px; height: 170px; background: #fff; padding: 8px; border: 1px solid #e5e7eb; border-radius: 8px; }
+    .btn { display: inline-block; background: #2563eb; color: #fff; text-decoration: none; border-radius: 8px; padding: 10px 16px; font-weight: 600; font-size: 14px; }
+    .btn:hover { background: #1d4ed8; }
+    .note { font-size: 13px; color: #6b7280; margin-top: 8px; }
+    .disclaimer { font-size: 12px; color: #9ca3af; margin-top: 24px; border-top: 1px solid #e5e7eb; padding-top: 16px; }
+    .platform-badge { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #2563eb; font-weight: 700; }
+  </style>
+  <body>
+    <div class="max">
+      <h1>Install Nigerian Voting System</h1>
+      <p class="sub">Scan the QR code for your device to download the demo app. This is a personal/portfolio project — not affiliated with INEC.</p>
+
+      <div class="card">
+        <h2><span class="platform-badge">Android</span> Android phone (APK)</h2>
+        <div class="qr">
+          <img id="qr-android" alt="Android install QR" />
+          <div class="note">Android 6.0 (API 23) and up</div>
+        </div>
+        <a id="btn-android" class="btn" href="#">Download APK</a>
+      </div>
+
+      <div class="card">
+        <h2><span class="platform-badge">iOS</span> iPhone (iOS)</h2>
+        <div class="qr">
+          <img id="qr-ios" alt="iOS install QR" />
+          <div class="note">Install via TestFlight / Ad Hoc (Apple Developer)</div>
+        </div>
+        <a id="btn-ios" class="btn" href="#">Open iOS install link</a>
+      </div>
+
+      <div class="disclaimer">
+        Not an official Nigerian election platform. Not affiliated with INEC. Not connected to NIMC. Not suitable for legally binding elections.
+      </div>
+    </div>
+
+    <script>
+      // QR codes generated via the free goqr.me API. Replace the placeholder URLs
+      // below with your real GitHub Release asset / TestFlight links after the
+      // first EAS build, then redeploy the web app.
+      const androidUrl = document.getElementById('btn-android').dataset.android || 'https://github.com/kingz1127/nigerian-voting-system/releases/latest';
+      const iosUrl = document.getElementById('btn-ios').dataset.ios || 'https://github.com/kingz1127/nigerian-voting-system/releases/latest';
+      document.getElementById('btn-android').href = androidUrl;
+      document.getElementById('btn-ios').href = iosUrl;
+      document.getElementById('qr-android').src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(androidUrl);
+      document.getElementById('qr-ios').src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(iosUrl);
+    </script>
+  </body>
+</html>

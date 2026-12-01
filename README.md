@@ -32,6 +32,10 @@ See [`docs/voting-integrity-limitations.md`](docs/voting-integrity-limitations.m
 | 10.5 | Kubernetes manifests | 🟡 Written, **not verified** — see [Kubernetes](#kubernetes) |
 | 11 | Final documentation | ✅ Documentation set written; runtime and implementation verification remain separate |
 | **12** | **PR 1–3b: production-readiness hardening** | ✅ Applied and verified as documented below |
+| 13 | GitHub Workflows CI (backend + frontend web + mobile) | ✅ `.github/workflows/{backend-ci,frontend-ci,deploy-pages}.yml` |
+| 14 | Web hosting — GitHub Pages (primary), Render free (fallback) | ✅ `deploy-pages.yml`, `vite.config.ts` base |
+| 15 | Supabase — backend database (`SUPABASE_DB_URL`/`USER`/`PASSWORD`) | ✅ Documented in `.env.example`, `render.yaml` |
+| 16 | Mobile builds (EAS) + QR code install page | ✅ `eas.json`, `eas-cli`, `public/install.html` |
 
 All 14 containers ran healthy, and all 11 backend services answered `UP` on `/actuator/health` in the local Docker Compose stack. Docker Compose is the supported local runtime.
 
@@ -730,7 +734,8 @@ The following limitations are important to understand before using or extending 
 
 ### Client and Routes
 
-- The React Native client has not been implemented.
+- Web client: React + Vite (`frontend/apps/web`), deployed to GitHub Pages.
+- Mobile client: React Native 0.75.4 (`frontend/apps/mobile`), Android (minSdk 23 / targetSdk 34) and iOS, built via EAS cloud builds. Install page: `frontend/apps/web/public/install.html` (QR code to download).
 - There is no `/ws` route at the gateway for live results. The documented local WebSocket service is available directly on port `8089`.
 
 ### Identity and Authentication — Deferred Hardening
@@ -774,9 +779,44 @@ See [`docs/security-threat-model.md`](docs/security-threat-model.md) for the doc
 
 Documentation status means the documents have been written. It does not mean every procedure, deployment, integration, or recovery drill has been executed successfully.
 
+## Deployment and Hosting
+
+### Web (React + Vite)
+- **Primary:** GitHub Pages. Push to `main` runs `.github/workflows/deploy-pages.yml`, which builds `frontend/apps/web` and deploys the `dist/` folder.
+- **Fallback:** Render free tier. Your `render.yaml` (repo root) defines the backend services; the web static build can be added as a Render static site if Pages is unavailable.
+- One-time: in GitHub repo Settings → Pages, set **Build and deployment → Source = GitHub Actions**.
+- Install page (QR code): `<pages-url>/install.html` — serves `frontend/apps/web/public/install.html`.
+
+### Mobile (React Native)
+- Cloud builds via **EAS Build** (`frontend/apps/mobile/eas.json`), works from Windows (no Xcode/Android Studio needed locally).
+- One-time: `cd frontend/apps/mobile && npx eas init` (links to your Expo account), then:
+  - `npx eas build --platform android` → APK/AAB
+  - `npx eas build --platform ios` → IPA (store builds need an Apple Developer account)
+- After the first build, update the download URLs in `frontend/apps/web/public/install.html` so the QR codes point to your real APK/TestFlight links.
+
+## GitHub Workflows (CI)
+
+| Workflow | Triggers | What it does |
+|---|---|---|
+| `.github/workflows/backend-ci.yml` | push/PR on `main` (backend paths) | Java 17 + Maven `verify` across all backend modules |
+| `.github/workflows/frontend-ci.yml` | push/PR on `main` (frontend paths) | Node 20: typecheck (shared + web + mobile), web vitest + vite build, mobile jest + eslint |
+| `.github/workflows/deploy-pages.yml` | push to `main` (web paths) | Builds web and deploys to GitHub Pages |
+
+All workflows use `concurrency` to cancel stale runs and run on `ubuntu-latest`.
+
+## Supabase
+
+Supabase is the **PostgreSQL database for the Java backend services** (not called directly by the frontend). Each backend service configures its datasource via:
+- `SUPABASE_DB_URL`
+- `SUPABASE_DB_USER`
+- `SUPABASE_DB_PASSWORD`
+
+These are wired through `render.yaml` (environment group `votingapp-supabase`) and each service's `application.yml` production profile. The frontend `.env.example` files document them (backend-only) so the full stack's env vars are visible in one place. Set them in Render / your backend host.
+
 ## Contributing
 
 This is a personal project. There is no external contribution process.
+
 
 ## License
 
