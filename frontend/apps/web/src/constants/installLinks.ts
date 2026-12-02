@@ -14,7 +14,7 @@
 // ──────────────────────────────────────────────────────────────────────────
 
 const EAS_PROJECT_BUILDS =
-  'https://expo.dev/accounts/kingz1127/projects/nigerianvotingapp/builds';
+  'https://expo.dev/artifacts/eas/wYDRBv8690mCuLI5ySdRbV0qKujUtq97bU8-6Fl2qbU.apk';
 
 export const INSTALL_LINKS = {
   android: 'https://expo.dev/artifacts/eas/wYDRBv8690mCuLI5ySdRbV0qKujUtq97bU8-6Fl2qbU.apk',
