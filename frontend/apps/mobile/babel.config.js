@@ -1,5 +1,5 @@
 // module.exports = {
-//   presets: ['module:@react-native/babel-preset'],
+//   presets: ['babel-preset-expo'],
 //   plugins: [
 //     // react-native-reanimated plugin MUST be last
 //     'react-native-reanimated/plugin',
@@ -16,7 +16,7 @@
 
 
 module.exports = {
-  presets: ['module:@react-native/babel-preset'],
+  presets: ['babel-preset-expo'],
   plugins: [
     // Temporarily disabled to allow bundling:
     // [

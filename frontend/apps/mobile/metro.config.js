@@ -1,32 +1,28 @@
-const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
+const { getDefaultConfig } = require('expo/metro-config');
 const path = require('node:path');
 
-/**
- * Metro needs to know about the shared workspace so it can resolve
- * @nv/shared across package boundaries and watch its files.
- */
-const workspaceRoot = path.resolve(__dirname, '../..');
 const projectRoot = __dirname;
+const workspaceRoot = path.resolve(projectRoot, '../..');
 
-/** @type {import('@react-native/metro-config').MetroConfig} */
-const config = {
-  projectRoot,
-  watchFolders: [workspaceRoot],
-  resolver: {
-    nodeModulesPaths: [
-      path.resolve(projectRoot, 'node_modules'),
-      path.resolve(workspaceRoot, 'node_modules'),
-    ],
-    disableHierarchicalLookup: false,
-  },
+const config = getDefaultConfig(projectRoot);
 
-  resolver: {
-  extraNodeModules: {
-    url: require.resolve('react-native-url-polyfill'),
-    querystring: require.resolve('querystring-es3'),
-  },
-},
+// Include the workspace node_modules so @nv/shared resolves.
+config.resolver.nodeModulesPaths = [
+  path.resolve(projectRoot, 'node_modules'),
+  path.resolve(workspaceRoot, 'node_modules'),
+];
 
+// Add the workspace root to watchFolders *alongside* Expo's defaults.
+// Spreading existing ones keeps the metro-config-preset entries intact.
+config.watchFolders = Array.from(
+  new Set([...(config.watchFolders ?? []), workspaceRoot]),
+);
+
+// Merge, do not replace, the existing extraNodeModules.
+config.resolver.extraNodeModules = {
+  ...(config.resolver.extraNodeModules ?? {}),
+  url: require.resolve('react-native-url-polyfill'),
+  querystring: require.resolve('querystring-es3'),
 };
 
-module.exports = mergeConfig(getDefaultConfig(projectRoot), config);
+module.exports = config;
