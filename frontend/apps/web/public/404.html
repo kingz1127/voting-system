@@ -5,14 +5,19 @@
         (function () {
           var path = window.location.pathname;
           var search = window.location.search;
-          // Redirect to index.html with the path as a query parameter
-          // Ensure the path starts with a single slash to avoid open redirects
-          if (path && path.startsWith('/') && !path.startsWith('//') && !path.includes('://')) {
+          // The base path for your project site
+          var base = '/voting-system';
+
+          // Only redirect if we are actually inside the project path
+          // This prevents infinite loops if something is misconfigured
+          if (path.indexOf(base) === 0) {
+            // Redirect to the app root with the original path stored as a query param
             window.location.replace(
-              window.location.origin + '/voting-system/?p=' + encodeURIComponent(path + search)
+              window.location.origin + base + '/?p=' + encodeURIComponent(path + search)
             );
           } else {
-            window.location.replace(window.location.origin + '/voting-system/');
+            // If somehow the 404 is served at the domain root, go to the app root
+            window.location.replace(window.location.origin + base + '/');
           }
         })();
     </script>
