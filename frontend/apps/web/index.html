@@ -8,6 +8,22 @@
       content="A personal/portfolio simulation of Nigerian election structures. Not affiliated with INEC. Not an official election platform."
     />
     <title>Nigerian Political Voting System — Demo</title>
+
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var redirectPath = params.get('p');
+        if (redirectPath) {
+          if (redirectPath.startsWith('/') && !redirectPath.startsWith('//') && !redirectPath.includes('://')) {
+            params.delete('p');
+            var newSearch = params.toString();
+            var newUrl = redirectPath + (newSearch ? '?' + newSearch : '');
+            window.history.replaceState(null, '', newUrl);
+          }
+        }
+      })();
+    </script>
+
   </head>
   <body>
     <div id="root"></div>

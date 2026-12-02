@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <script>
+        (function () {
+          var path = window.location.pathname;
+          var search = window.location.search;
+          // Redirect to index.html with the path as a query parameter
+          // Ensure the path starts with a single slash to avoid open redirects
+          if (path && path.startsWith('/') && !path.startsWith('//') && !path.includes('://')) {
+            window.location.replace(
+              window.location.origin + '/voting-system/?p=' + encodeURIComponent(path + search)
+            );
+          } else {
+            window.location.replace(window.location.origin + '/voting-system/');
+          }
+        })();
+    </script>
+</head>
+<body></body>
+</html>
