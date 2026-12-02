@@ -141,7 +141,7 @@ function PlatformCard({
           display: 'inline-block',
           marginTop: spacing[1],
           background: colors.primary,
-          color: colors.textOnContainer,
+          color: colors.textOnPrimary,
           borderRadius: radius.md,
           padding: `${spacing[2]}px ${spacing[4]}px`,
           fontWeight: 600,
