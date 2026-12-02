@@ -10,15 +10,14 @@ on:
       - "frontend/package-lock.json"
       - ".github/workflows/deploy-pages.yml"
 
-# Cancel an older Pages deploy when a newer commit arrives
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  pages: write          # needed to deploy to GitHub Pages
-  id-token: write       # needed for OIDC with Pages deployment
+  pages: write
+  id-token: write
 
 jobs:
   build:
@@ -42,16 +41,20 @@ jobs:
         run: npm ci
 
       # VITE_APP_BASE must match the Pages site URL path.
-      # For a project site at https://<user>.github.io/nigerian-voting-system/ use:
-      #   VITE_APP_BASE=/nigerian-voting-system/
+      # For a project site at https://<user>.github.io/voting-system/ use:
+      #   VITE_APP_BASE=/voting-system/
       # For a user/org site at https://<user>.github.io/ use:
       #   VITE_APP_BASE=/
       - name: Set VITE_APP_BASE for GitHub Pages project site
-        run: echo "VITE_APP_BASE=/nigerian-voting-system/" >> "$GITHUB_ENV"
+        run: echo "VITE_APP_BASE=/voting-system/" >> "$GITHUB_ENV"
 
       - name: Web production build (vite build)
         working-directory: frontend/apps/web
         run: npm run build
+
+      - name: SPA fallback for GitHub Pages
+        working-directory: frontend/apps/web/dist
+        run: cp index.html 404.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
