@@ -1,9 +1,22 @@
 {
-  "name": "NigerianVotingApp",
-  "displayName": "Nigerian Voting System",
-  "extra": {
-    "eas": {
-      "projectId": "4b0523e0-d49e-4ac1-b9d0-e416fdf01b73"
+  "expo": {
+    "name": "NigerianVotingApp",
+    "slug": "nigerian-voting-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "nigerianvoting",
+    "ios": {
+      "bundleIdentifier": "com.kingz1127.nigerianvoting",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.kingz1127.nigerianvoting"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "4b0523e0-d49e-4ac1-b9d0-e416fdf01b73"
+      }
     }
   }
 }
