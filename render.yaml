@@ -1,14 +1,5 @@
-# render.yaml  -  place at the REPO ROOT (nigerian-voting-system/render.yaml)
-#
-# Seven Docker services + one Redis-compatible Key Value instance. Postgres is Supabase, Kafka is an
-# external provider, so neither appears here. Only api-gateway is public; everything else is a private
-# service reachable on Render's private network.
-#
-# Before you create the Blueprint, create three Environment Groups in the Render dashboard
-# (see RENDER-SETUP.md): votingapp-shared, votingapp-vote-crypto, votingapp-kafka, votingapp-supabase.
-#
-# Private-network addresses are written as http://<service-name>:<port>. After the first deploy, check
-# each service's "Internal Address" in the dashboard; if one differs from <name>:<port>, update the URLs.
+# render.yaml - place at the REPO ROOT (nigerian-voting-system/render.yaml)
+# Free-tier Render Blueprint: 7 public Web Services + 1 Free Key Value (Redis)
 
 services:
   - type: keyvalue
@@ -16,27 +7,30 @@ services:
     region: frankfurt
     plan: free
     maxmemoryPolicy: allkeys-lru
-    ipAllowList: []            # private network only
+    ipAllowList: []
 
-  # The only public service.
   - type: web
     name: api-gateway
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     rootDir: backend
     dockerfilePath: ./api-gateway/Dockerfile
     dockerContext: .
-    autoDeployTrigger: 'off'   # deploys are triggered by the GitHub Actions deploy hooks after tests pass
+    autoDeployTrigger: commit
     healthCheckPath: /actuator/health
     envVars:
       - key: JAVA_TOOL_OPTIONS
-        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
+        value: "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Xss512k"
+      - key: SPRING_PROFILES_ACTIVE
+        value: "production"
       - key: PORT
         value: "8080"
-      - fromGroup: votingapp-shared
       - key: GATEWAY_PORT
         value: "8080"
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - fromGroup: votingapp-shared
       - key: REDIS_HOST
         fromService:
           type: keyvalue
@@ -48,41 +42,44 @@ services:
           name: votingapp-redis
           property: port
       - key: AUTH_SERVICE_URL
-        value: "http://auth-service:8083"
+        value: "https://auth-service.onrender.com"
       - key: ELECTION_SERVICE_URL
-        value: "http://election-service:8084"
+        value: "https://election-service.onrender.com"
       - key: VOTER_SERVICE_URL
-        value: "http://voter-service:8086"
+        value: "https://voter-service.onrender.com"
       - key: BALLOT_SERVICE_URL
-        value: "http://ballot-service:8087"
+        value: "https://ballot-service.onrender.com"
       - key: TALLY_SERVICE_URL
-        value: "http://tally-service:8088"
+        value: "https://tally-service.onrender.com"
       - key: LIVE_RESULTS_SERVICE_URL
-        value: "http://tally-service:8088"
+        value: "https://tally-service.onrender.com"
       - key: LIVE_RESULTS_WS_URL
-        value: "ws://tally-service:8088"
+        value: "wss://tally-service.onrender.com"
       - key: NOTIFICATION_SERVICE_URL
-        value: "http://notification-service:8090"
+        value: "https://notification-service.onrender.com"
       - key: AUDIT_SERVICE_URL
-        value: "http://notification-service:8090"
+        value: "https://notification-service.onrender.com"
 
-  - type: pserv
+  - type: web
     name: auth-service
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     rootDir: backend
     dockerfilePath: ./auth-service/Dockerfile
     dockerContext: .
-    autoDeployTrigger: 'off'   # deploys are triggered by the GitHub Actions deploy hooks after tests pass
+    autoDeployTrigger: commit
+    healthCheckPath: /actuator/health
     envVars:
       - key: JAVA_TOOL_OPTIONS
-        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
+        value: "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Xss512k"
+      - key: SPRING_PROFILES_ACTIVE
+        value: "production"
       - key: PORT
         value: "8083"
-      - fromGroup: votingapp-shared
       - key: AUTH_PORT
         value: "8083"
+      - fromGroup: votingapp-shared
       - key: REDIS_HOST
         fromService:
           type: keyvalue
@@ -94,131 +91,125 @@ services:
           name: votingapp-redis
           property: port
       - fromGroup: votingapp-kafka
-      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
-        value: "2"
-      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
-        value: "1"
       - fromGroup: votingapp-supabase
       - key: SUPER_ADMIN_EMAIL
         sync: false
       - key: SUPER_ADMIN_BOOTSTRAP_PASSWORD
         sync: false
 
-  # UPLOAD_DIR is ephemeral: candidate photos are lost on every redeploy until they move to Supabase Storage
-  # or a persistent disk. /tmp is used because the container user cannot write under /app.
-  - type: pserv
+  - type: web
     name: election-service
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     rootDir: backend
     dockerfilePath: ./election-service/Dockerfile
     dockerContext: .
-    autoDeployTrigger: 'off'   # deploys are triggered by the GitHub Actions deploy hooks after tests pass
+    autoDeployTrigger: commit
+    healthCheckPath: /actuator/health
     envVars:
       - key: JAVA_TOOL_OPTIONS
-        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
+        value: "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Xss512k"
+      - key: SPRING_PROFILES_ACTIVE
+        value: "production"
       - key: PORT
         value: "8084"
-      - fromGroup: votingapp-shared
       - key: ELECTION_PORT
         value: "8084"
+      - fromGroup: votingapp-shared
       - key: AUTH_SERVICE_URL
-        value: "http://auth-service:8083"
+        value: "https://auth-service.onrender.com"
+      - key: GATEWAY_URL
+        value: "https://api-gateway.onrender.com"
       - fromGroup: votingapp-kafka
-      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
-        value: "2"
-      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
-        value: "1"
       - fromGroup: votingapp-supabase
       - key: UPLOAD_DIR
         value: "/tmp/uploads/candidate-photos"
 
-  # GATEWAY_URL: replace with your gateway's real public URL after the first deploy (only used for API docs).
-  - type: pserv
+  - type: web
     name: voter-service
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     rootDir: backend
     dockerfilePath: ./voter-service/Dockerfile
     dockerContext: .
-    autoDeployTrigger: 'off'   # deploys are triggered by the GitHub Actions deploy hooks after tests pass
+    autoDeployTrigger: commit
+    healthCheckPath: /actuator/health
     envVars:
       - key: JAVA_TOOL_OPTIONS
-        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
-      - key: PORT
-        value: "8086"
-      - fromGroup: votingapp-shared
+        value: "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Xss512k"
       - key: SPRING_PROFILES_ACTIVE
         value: "production"
+      - key: PORT
+        value: "8086"
       - key: VOTER_PORT
         value: "8086"
+      - fromGroup: votingapp-shared
       - key: GATEWAY_URL
         value: "https://api-gateway.onrender.com"
       - key: IDENTITY_SERVICE_URL
-        value: "http://auth-service:8083"
+        value: "https://auth-service.onrender.com"
       - fromGroup: votingapp-kafka
-      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
-        value: "2"
-      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
-        value: "1"
       - fromGroup: votingapp-supabase
 
-  # Geo checks are relaxed here. See RENDER-SETUP.md before turning GEO_ENFORCEMENT on.
-  - type: pserv
+  - type: web
     name: ballot-service
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     rootDir: backend
     dockerfilePath: ./ballot-service/Dockerfile
     dockerContext: .
-    autoDeployTrigger: 'off'   # deploys are triggered by the GitHub Actions deploy hooks after tests pass
+    autoDeployTrigger: commit
+    healthCheckPath: /actuator/health
     envVars:
       - key: JAVA_TOOL_OPTIONS
-        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
+        value: "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Xss512k"
+      - key: SPRING_PROFILES_ACTIVE
+        value: "production"
       - key: PORT
         value: "8087"
-      - fromGroup: votingapp-vote-crypto
       - key: BALLOT_PORT
         value: "8087"
+      - fromGroup: votingapp-shared
+      - fromGroup: votingapp-vote-crypto
       - key: VOTER_SERVICE_URL
-        value: "http://voter-service:8086"
+        value: "https://voter-service.onrender.com"
       - key: ELECTION_SERVICE_URL
-        value: "http://election-service:8084"
+        value: "https://election-service.onrender.com"
       - key: GEO_ENFORCEMENT
         value: "false"
       - key: GEO_REQUIRE_IP_DATABASE
         value: "false"
       - fromGroup: votingapp-kafka
-      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
-        value: "2"
-      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
-        value: "1"
       - fromGroup: votingapp-supabase
       - key: GEO_PASS_SECRET
         sync: false
 
-  - type: pserv
+  - type: web
     name: tally-service
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     rootDir: backend
     dockerfilePath: ./tally-service/Dockerfile
     dockerContext: .
-    autoDeployTrigger: 'off'   # deploys are triggered by the GitHub Actions deploy hooks after tests pass
+    autoDeployTrigger: commit
+    healthCheckPath: /actuator/health
     envVars:
       - key: JAVA_TOOL_OPTIONS
-        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
+        value: "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Xss512k"
+      - key: SPRING_PROFILES_ACTIVE
+        value: "production"
       - key: PORT
         value: "8088"
-      - fromGroup: votingapp-vote-crypto
       - key: TALLY_PORT
         value: "8088"
+      - fromGroup: votingapp-shared
+      - fromGroup: votingapp-vote-crypto
       - key: ELECTION_SERVICE_URL
-        value: "http://election-service:8084"
+        value: "https://election-service.onrender.com"
       - key: REDIS_HOST
         fromService:
           type: keyvalue
@@ -230,40 +221,38 @@ services:
           name: votingapp-redis
           property: port
       - fromGroup: votingapp-kafka
-      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
-        value: "2"
-      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
-        value: "1"
       - fromGroup: votingapp-supabase
 
-  - type: pserv
+  - type: web
     name: notification-service
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     rootDir: backend
     dockerfilePath: ./notification-service/Dockerfile
     dockerContext: .
-    autoDeployTrigger: 'off'   # deploys are triggered by the GitHub Actions deploy hooks after tests pass
+    autoDeployTrigger: commit
+    healthCheckPath: /actuator/health
     envVars:
       - key: JAVA_TOOL_OPTIONS
-        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
-      - key: PORT
-        value: "8090"
+        value: "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Xss512k"
       - key: SPRING_PROFILES_ACTIVE
         value: "production"
+      - key: PORT
+        value: "8090"
       - key: NOTIFICATION_PORT
         value: "8090"
+      - fromGroup: votingapp-shared
       - key: GATEWAY_URL
         value: "https://api-gateway.onrender.com"
       - key: FRONTEND_BASE_URL
         sync: false
       - fromGroup: votingapp-kafka
-      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
-        value: "2"
-      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
-        value: "1"
       - fromGroup: votingapp-supabase
+      - key: BREVO_SMTP_HOST
+        value: "smtp-relay.brevo.com"
+      - key: BREVO_SMTP_PORT
+        value: "2525"
       - key: BREVO_SMTP_USERNAME
         sync: false
       - key: BREVO_SMTP_PASSWORD

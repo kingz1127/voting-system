@@ -12,6 +12,7 @@ spring:
               - "http://localhost:5173"       # Vite alternate
               - "http://localhost:19006"      # Expo web
               - "http://localhost:8081"       # Metro bundler (if RN web)
+              - "${FRONTEND_BASE_URL:http://localhost:3000}"
             allowedMethods:
               - GET
               - POST
@@ -156,7 +157,7 @@ app:
     login-per-ip-per-minute: ${RATE_LIMIT_LOGIN_PER_IP:10}
 
 server:
-  port: ${GATEWAY_PORT:8080}
+  port: ${PORT:${GATEWAY_PORT:8080}}
   error:
     include-message: never
     include-stacktrace: never
@@ -209,3 +210,22 @@ logging:
   level:
     com.votingapp.gateway: DEBUG
     org.springframework.cloud.gateway: DEBUG
+
+
+---
+spring:
+  config:
+    activate:
+      on-profile: production
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

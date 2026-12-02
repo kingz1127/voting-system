@@ -40,7 +40,7 @@ spring:
         max.in.flight.requests.per.connection: 5
 
 server:
-  port: ${BALLOT_PORT:8087}
+  port: ${PORT:${BALLOT_PORT:8087}}
   error:
     include-message: never
     include-stacktrace: never
@@ -127,3 +127,47 @@ logging:
   level:
     com.votingapp: DEBUG
     org.hibernate.SQL: DEBUG
+
+
+
+---
+spring:
+  config:
+    activate:
+      on-profile: production
+
+  datasource:
+    url: ${SUPABASE_DB_URL}
+    username: ${SUPABASE_DB_USER}
+    password: ${SUPABASE_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 2
+      minimum-idle: 1
+      connection-timeout: 30000
+
+  flyway:
+    schemas: ballot
+    default-schema: ballot
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: ballot
+
+  kafka:
+    security:
+      protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
+    properties:
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.votingapp: INFO
