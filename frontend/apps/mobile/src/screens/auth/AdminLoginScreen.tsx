@@ -52,7 +52,7 @@ export function AdminLoginScreen({ navigation }: Props) {
         username: username.trim(),
         password,
         deviceId,
-      } as unknown as Parameters<typeof authApi.login>[0];
+      };
       const res = await authApi.login(payload);
 
       if (res.requiresPasswordChange) {

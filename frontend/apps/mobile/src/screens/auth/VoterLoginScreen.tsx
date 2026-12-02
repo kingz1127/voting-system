@@ -82,10 +82,10 @@ export function VoterLoginScreen({ navigation }: Props) {
       // Voter tab sends `voterId`; staff tab sends `username`. Never both.
       const payload =
         tab === 'voter'
-          ? { voterId: loginId.trim(), password, deviceId }
-          : { username: loginId.trim(), password, deviceId };
+          ? { voterId: loginId.trim(), password, deviceId, forceLogout }
+          : { username: loginId.trim(), password, deviceId, forceLogout };
 
-      const res = await authApi.login(payload as Parameters<typeof authApi.login>[0]);
+      const res = await authApi.login(payload);
 
       // A session now exists server-side. If we reject the account, close it.
       const abort = async (message: string) => {

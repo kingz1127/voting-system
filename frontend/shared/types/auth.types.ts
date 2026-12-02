@@ -1,10 +1,8 @@
 
-export interface LoginRequest {
-  loginId: string;
-  password: string;
-  deviceId: string;
-  forceLogout: boolean;
-}
+export type LoginRequest =
+  | { loginId: string; password: string; deviceId: string; forceLogout?: boolean }
+  | { voterId: string; password: string; deviceId: string; forceLogout?: boolean }
+  | { username: string; password: string; deviceId: string; forceLogout?: boolean };
 
 export interface AuthResponse {
   accessToken: string;
