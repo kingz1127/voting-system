@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "NigerianVotingApp",
@@ -13,6 +14,14 @@
     "android": {
       "package": "com.kingz1127.nigerianvoting"
     },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF"
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "4b0523e0-d49e-4ac1-b9d0-e416fdf01b73"
