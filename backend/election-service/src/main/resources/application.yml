@@ -71,8 +71,8 @@ app:
       base-url: ${AUTH_SERVICE_URL:http://localhost:8083}
       service-token: ${AUTH_INTERNAL_SERVICE_TOKEN:votingapp-internal-secret-token}
   uploads:
-    dir: ${GATEWAY_URL:http://localhost:8080}/uploads/candidate-photos
-    public-base: http://localhost:8080/uploads/candidate-photos
+    dir: ${UPLOAD_DIR:./uploads/candidate-photos}
+    public-base: ${GATEWAY_URL:http://localhost:8080}/uploads/candidate-photos
 
 springdoc:
   api-docs:
