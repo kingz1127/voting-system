@@ -33,15 +33,15 @@ function renderStack() {
 describe('AuthStack', () => {
   it('mounts VoterLogin as the initial screen (regression: RolePicker must not appear)', async () => {
     renderStack();
-    expect(await screen.findByText('Welcome')).toBeTruthy();
+    expect(await screen.findByText(/welcome/i)).toBeTruthy();
     expect(screen.queryByText(/i'm a voter/i)).toBeNull();
     expect(screen.queryByText(/i'm an administrator/i)).toBeNull();
-    expect(screen.getByText('Voter ID')).toBeTruthy();
+    expect(screen.getByText('AIN, Voter ID or email')).toBeTruthy();
   });
 
   it('does not render "Admin username" until navigated to AdminLogin', async () => {
     renderStack();
-    await screen.findByText('Welcome');
+    await screen.findByText(/welcome/i);
     expect(screen.queryByText(/admin username/i)).toBeNull();
   });
 });
