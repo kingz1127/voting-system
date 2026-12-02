@@ -17,7 +17,7 @@ const EAS_PROJECT_BUILDS =
   'https://expo.dev/accounts/kingz1127/projects/nigerianvotingapp/builds';
 
 export const INSTALL_LINKS = {
-  android: 'https://expo.dev/accounts/kingz1127/projects/nigerianvotingapp/builds/896fbcd0-c18e-4aff-8fad-d22ac8b91dd4',
+  android: 'https://expo.dev/artifacts/eas/wYDRBv8690mCuLI5ySdRbV0qKujUtq97bU8-6Fl2qbU.apk',
   ios: EAS_PROJECT_BUILDS,
 } as const;
 
