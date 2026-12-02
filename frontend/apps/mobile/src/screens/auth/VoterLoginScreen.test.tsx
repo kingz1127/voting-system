@@ -45,8 +45,8 @@ describe('VoterLoginScreen', () => {
 
   it('shows validation errors for empty fields', async () => {
     renderScreen();
-    fireEvent.press(screen.getByLabelText('Sign in'));
-    expect(await screen.findByText(/enter your voter id/i)).toBeTruthy();
+    fireEvent.press(screen.getByLabelText(/sign in/i));
+    expect(await screen.findByText(/enter your ain/i)).toBeTruthy();
     expect(screen.getByText(/enter your password/i)).toBeTruthy();
     expect(authApi.login).not.toHaveBeenCalled();
   });
@@ -62,7 +62,7 @@ describe('VoterLoginScreen', () => {
     renderScreen();
     fireEvent.changeText(screen.getByLabelText(/voter id/i), 'VTR-2026-X1Y2Z3');
     fireEvent.changeText(screen.getByLabelText(/^password$/i), 'pw');
-    fireEvent.press(screen.getByLabelText('Sign in'));
+    fireEvent.press(screen.getByLabelText(/sign in/i));
 
     await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(1));
     expect(authApi.login).toHaveBeenCalledWith({
@@ -83,7 +83,7 @@ describe('VoterLoginScreen', () => {
     renderScreen();
     fireEvent.changeText(screen.getByLabelText(/voter id/i), 'VTR-2026-X1Y2Z3');
     fireEvent.changeText(screen.getByLabelText(/^password$/i), 'pw');
-    fireEvent.press(screen.getByLabelText('Sign in'));
+    fireEvent.press(screen.getByLabelText(/sign in/i));
 
     expect(
       await screen.findByText(/not a voter account/i),

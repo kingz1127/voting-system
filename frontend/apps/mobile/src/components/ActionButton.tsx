@@ -33,6 +33,7 @@ export function ActionButton({
     <Animated.View style={[{ width: '100%' }, anim, style]}>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={label}
         accessibilityState={{ disabled: !!off, busy: !!loading }}
         disabled={off}
         onPress={onPress}

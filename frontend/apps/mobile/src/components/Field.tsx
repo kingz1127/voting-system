@@ -64,3 +64,5 @@ export function Field({ label, icon, error, revealable, secureTextEntry, style, 
     </View>
   );
 }
+
+export default Field;

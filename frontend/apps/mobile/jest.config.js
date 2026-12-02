@@ -1,11 +1,15 @@
 module.exports = {
   preset: 'react-native',
-  setupFilesAfterEnv: ['@testing-library/react-native/extend-expect'],
+  setupFilesAfterEnv: [
+    '@testing-library/react-native/extend-expect',
+    '<rootDir>/jest.setup.js',
+  ],
   transformIgnorePatterns: [
     'node_modules/(?!(?:' +
       'react-native' +
       '|@react-native' +
       '|@react-native-community' +
+      '|react-native-geolocation-service' +
       '|react-native-keychain' +
       '|react-native-reanimated' +
       '|react-native-safe-area-context' +
@@ -25,5 +29,8 @@ module.exports = {
   ],
   moduleNameMapper: {
     '^@nv/shared$': '<rootDir>/../../shared',
+    '^react-native-safe-area-context$': '<rootDir>/__mocks__/safe-area-context.js',
+    '^@react-native-community/netinfo$': '<rootDir>/__mocks__/netinfo.js',
+    '^react-native-keychain$': '<rootDir>/__mocks__/keychain.js',
   },
 };

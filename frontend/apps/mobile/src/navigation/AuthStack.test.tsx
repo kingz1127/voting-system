@@ -13,6 +13,10 @@ jest.mock('../services/secureStorage', () => ({
     clearTokens: jest.fn(),
     getOrCreateDeviceId: jest.fn().mockResolvedValue('test-device'),
   },
+  onboardingFlag: {
+    isSeen: jest.fn().mockResolvedValue(true),
+    markSeen: jest.fn().mockResolvedValue(undefined),
+  },
 }));
 
 function renderStack() {
@@ -29,17 +33,15 @@ function renderStack() {
 describe('AuthStack', () => {
   it('mounts VoterLogin as the initial screen (regression: RolePicker must not appear)', async () => {
     renderStack();
-    // VoterLogin renders "Welcome" title; RolePicker had "Welcome" too, but
-    // its buttons "I'm a voter" and "I'm an administrator" must be absent.
     expect(await screen.findByText('Welcome')).toBeTruthy();
     expect(screen.queryByText(/i'm a voter/i)).toBeNull();
     expect(screen.queryByText(/i'm an administrator/i)).toBeNull();
-    // And the voter field label must be present.
     expect(screen.getByText('Voter ID')).toBeTruthy();
   });
 
-  it('does not render "Admin username" until navigated to AdminLogin', () => {
+  it('does not render "Admin username" until navigated to AdminLogin', async () => {
     renderStack();
+    await screen.findByText('Welcome');
     expect(screen.queryByText(/admin username/i)).toBeNull();
   });
 });

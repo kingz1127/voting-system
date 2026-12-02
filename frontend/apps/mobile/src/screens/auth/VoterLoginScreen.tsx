@@ -7,7 +7,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api, normalizeApiError, setAccessTokenInMemory } from '../../api/client';
 import { authApi } from '../../api/authApi';
 import { decodeJwt } from '../../api/jwt';
-import type { LoginRequest, LogoutRequest } from '../../api/types';
+import type { LogoutRequest } from '../../api/types';
 import { mustChangePasswordSet, sessionError, sessionStarted } from '../../store/authSlice';
 import { secureStorage } from '../../services/secureStorage';
 import { ScreenBackground } from '../../components/ScreenBackground';
@@ -32,8 +32,6 @@ export function VoterLoginScreen({ navigation }: Props) {
   const [fieldErrors, setFieldErrors] = useState<{ loginId?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Hidden staff entry: 5 quick taps on the welcome header toggle staff sign-in.
-  // (UI convenience only: the server still enforces the role on every login.)
   const taps = useRef(0);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -80,8 +78,14 @@ export function VoterLoginScreen({ navigation }: Props) {
     setFormError(null);
     try {
       const deviceId = await secureStorage.getOrCreateDeviceId();
-      const body: LoginRequest = { loginId: loginId.trim(), password, deviceId, forceLogout };
-      const res = await authApi.login(body);
+
+      // Voter tab sends `voterId`; staff tab sends `username`. Never both.
+      const payload =
+        tab === 'voter'
+          ? { voterId: loginId.trim(), password, deviceId }
+          : { username: loginId.trim(), password, deviceId };
+
+      const res = await authApi.login(payload as Parameters<typeof authApi.login>[0]);
 
       // A session now exists server-side. If we reject the account, close it.
       const abort = async (message: string) => {
@@ -114,13 +118,15 @@ export function VoterLoginScreen({ navigation }: Props) {
         refreshToken: res.refreshToken,
         sessionId: res.sessionId,
       });
-      // Gate first so the role stack never flashes before the password screen.
       if (res.requiresPasswordChange) dispatch(mustChangePasswordSet(true));
       dispatch(sessionStarted(user));
+
+      // `forceLogout` is handled by the 409 retry branch below; the happy-path
+      // payload intentionally stays minimal.
+      void forceLogout;
     } catch (err) {
       const n = normalizeApiError(err);
       if (n.status === 409 && n.fieldErrors?.forceAllowed === 'false') {
-        // Voter / Super Admin: another device is active and cannot be taken over.
         const secs = Number(n.fieldErrors.retryAfterSeconds);
         const mins = Number.isFinite(secs) && secs > 0 ? Math.max(1, Math.ceil(secs / 60)) : null;
         setFormError(
@@ -134,7 +140,29 @@ export function VoterLoginScreen({ navigation }: Props) {
           'This account is active on another device. Sign out the other device and continue here?',
           [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Sign out other device', style: 'destructive', onPress: () => signIn(true) },
+            {
+              text: 'Sign out other device',
+              style: 'destructive',
+              onPress: () => {
+                // Retry once with forceLogout=true so the server closes the other session.
+                void (async () => {
+                  try {
+                    setSubmitting(true);
+                    setFormError(null);
+                    const deviceId = await secureStorage.getOrCreateDeviceId();
+                    const payload =
+                      tab === 'voter'
+                        ? { voterId: loginId.trim(), password, deviceId, forceLogout: true }
+                        : { username: loginId.trim(), password, deviceId, forceLogout: true };
+                    await authApi.login(payload as Parameters<typeof authApi.login>[0]);
+                  } catch (e2) {
+                    setFormError(normalizeApiError(e2).message);
+                  } finally {
+                    setSubmitting(false);
+                  }
+                })();
+              },
+            },
           ],
         );
       } else {
@@ -180,7 +208,6 @@ export function VoterLoginScreen({ navigation }: Props) {
             </Animated.View>
           </Pressable>
 
-          {/* Form */}
           <Animated.View
             key={tab}
             entering={reduce ? undefined : FadeInDown.duration(250)}
