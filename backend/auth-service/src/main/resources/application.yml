@@ -151,13 +151,13 @@ spring:
       connection-timeout: 30000
 
   flyway:
-    schemas: auth
-    default-schema: auth
+    schemas: auth_svc
+    default-schema: auth_svc
 
-  jpa:
-    properties:
-      hibernate:
-        default_schema: auth
+    jpa:
+      properties:
+        hibernate:
+          default_schema: auth_svc
 
   kafka:
     security:
