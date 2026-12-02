@@ -4,30 +4,31 @@
     "appVersionSource": "remote"
   },
   "build": {
-    "production": {
-      "distribution": "internal"
-    },
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "android": { "buildType": "apk" }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
+      }
+    },
+    "production": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
+      }
     },
     "release": {
-      "distribution": "store"
-    },
-    "android": {
-      "distribution": "internal"
-    },
-    "android-release": {
-      "distribution": "store"
-    },
-    "ios": {
-      "distribution": "internal"
-    },
-    "ios-release": {
-      "distribution": "store"
+      "distribution": "store",
+      "android": { "buildType": "app-bundle" },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
+      }
     }
   },
   "submit": {
