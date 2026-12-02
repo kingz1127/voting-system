@@ -125,6 +125,24 @@ class AuthFlowTest {
 
     @Test
     void loginWithForceLogoutSucceeds() throws Exception {
+        // VOTER and SUPER_ADMIN are single-device roles (forceLogout ignored), so use an ADMIN.
+        users.saveAndFlush(new UserAccount(
+                "admin1", passwordEncoder.encode("password"), UserRole.ADMIN,
+                UserAccount.AccountStatus.ACTIVE, null, Instant.now(clock)));
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody("admin1", "password", DEVICE_1, false)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody("admin1", "password", DEVICE_2, true)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void voterForceLogoutIsIgnoredAndReturns409() throws Exception {
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("voter1", "password", DEVICE_1, false)))
@@ -133,7 +151,7 @@ class AuthFlowTest {
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("voter1", "password", DEVICE_2, true)))
-                .andExpect(status().isOk());
+                .andExpect(status().isConflict());
     }
 
     @Test
