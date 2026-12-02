@@ -14,14 +14,10 @@
 // ──────────────────────────────────────────────────────────────────────────
 
 const EAS_PROJECT_BUILDS =
-  'https://expo.dev/accounts/kingz1127/projects/nigerian-voting-app/builds';
+  'https://expo.dev/accounts/kingz1127/projects/nigerianvotingapp/builds';
 
 export const INSTALL_LINKS = {
-  android: EAS_PROJECT_BUILDS,
+  android: 'https://expo.dev/accounts/kingz1127/projects/nigerianvotingapp/builds/896fbcd0-c18e-4aff-8fad-d22ac8b91dd4',
   ios: EAS_PROJECT_BUILDS,
 } as const;
 
-// export const INSTALL_LINKS = {
-//   android: 'https://expo.dev/artifacts/eas/abc123.apk',
-//   ios: 'https://testflight.apple.com/join/XXXXXXXX',
-// } as const;
