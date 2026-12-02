@@ -150,6 +150,7 @@ spring:
       minimum-idle: 1
       connection-timeout: 30000
 
+
   flyway:
     schemas: auth_svc
     default-schema: auth_svc
