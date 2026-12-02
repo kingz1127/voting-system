@@ -322,11 +322,11 @@ import { colors } from '../../theme';
 import { titleCase } from '../../utils/format';
 
 type Props = {
-  navigation: { navigate: (name: string, params?: unknown) => void };
-  route: { key: string; name: 'Ballot'; params?: undefined };
+  navigation?: unknown;
+  route?: unknown;
 };
 
-export function BallotScreen({ navigation }: Props) {
+export function BallotScreen(_props: Props) {
   const cyclesQuery = useQuery({
     queryKey: ['voter', 'cycles'],
     queryFn: () => electionApi.listCycles(),
@@ -405,7 +405,7 @@ export function BallotScreen({ navigation }: Props) {
           ) : (
             office.candidates.map((c) => (
               <View
-                key={c.candidateId}
+                key={c.id}
                 style={{ padding: 10, borderRadius: 10, backgroundColor: colors.surface, flexDirection: 'row', justifyContent: 'space-between' }}
               >
                 <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>{c.name}</Text>
@@ -414,11 +414,6 @@ export function BallotScreen({ navigation }: Props) {
           )}
         </View>
       ))}
-
-      <View style={{ height: 8 }} />
-      {/* navigation is accepted for signature compatibility; the simplified
-          screen does not navigate itself yet. */}
-      {void navigation}
     </ScrollView>
   );
 }

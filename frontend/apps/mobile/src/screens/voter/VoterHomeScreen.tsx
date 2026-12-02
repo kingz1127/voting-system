@@ -72,7 +72,7 @@ export function VoterHomeScreen(props: Props) {
       <AppHeader initials={initials(hub.profile.data?.fullName ?? '')} onAvatarPress={openMenu} />
       <View style={{ flex: 1 }}>
         {pane('home', <VoterHubScreen hub={hub} onGoToBallot={() => go('ballot')} onGoToResults={() => go('results')} />)}
-        {pane('ballot', <BallotScreen hub={hub} onVoteCast={hub.reload} />)}
+        {pane('ballot', <BallotScreen navigation={props.navigation} />)}
         {pane('results', <LiveResultsScreen hub={hub} visible={active === 'results'} />)}
         {pane('audit', <AuditScreen hub={hub} visible={active === 'audit'} />)}
       </View>
