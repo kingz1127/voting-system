@@ -6,6 +6,11 @@ import { configureStore } from '@reduxjs/toolkit';
 import { authReducer } from '../store/authSlice';
 import { AuthStack } from './AuthStack';
 
+jest.mock('expo-camera', () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [{ granted: false }, jest.fn()],
+}));
+
 jest.mock('../services/secureStorage', () => ({
   secureStorage: {
     setTokens: jest.fn(),

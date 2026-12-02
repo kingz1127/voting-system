@@ -10,6 +10,10 @@ import { VoterStack } from './VoterStack';
 jest.mock('../api/electionApi', () => ({
   electionApi: { listCycles: jest.fn().mockResolvedValue([]), listOffices: jest.fn() },
 }));
+jest.mock('expo-camera', () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [{ granted: false }, jest.fn()],
+}));
 
 describe('VoterStack', () => {
   it('mounts without crashing', () => {

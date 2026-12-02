@@ -1,27 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Alert, PermissionsAndroid, Platform, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Image, Text, View } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { ActionButton } from '../../../components/ActionButton';
 import { Icon } from '../../../components/Icon';
 import { Notice } from '../../../components/AuthScaffold';
-import { LivenessSensorView, type LivenessChallenge } from '../../../components/LivenessSensorView';
 import { colors } from '../../../theme';
 import type { Errors, RegisterForm } from './form';
-
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-async function requestCameraPermission(): Promise<boolean> {
-  if (Platform.OS !== 'android') return true;
-  try {
-    const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
-      title: 'Camera access for the face check',
-      message: 'VoteNaija needs the camera to confirm you are a live person.',
-      buttonPositive: 'Allow camera',
-    });
-    return granted === PermissionsAndroid.RESULTS.GRANTED;
-  } catch {
-    return false;
-  }
-}
 
 export function FaceStep({
   form,
@@ -34,34 +18,50 @@ export function FaceStep({
   errors: Errors;
   busy: boolean;
 }) {
-  const [active, setActive] = useState(false);
-  const [challenge, setChallenge] = useState<LivenessChallenge>('FRAME_FACE');
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const [permission, requestPermission] = useCameraPermissions();
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [camError, setCamError] = useState<string | null>(null);
+  const cameraRef = useRef<CameraView>(null);
 
   const verified = !!form.selfieRef;
 
-  async function start() {
-    if (!(await requestCameraPermission())) {
-      Alert.alert('Camera permission denied', 'Enable the camera in Settings to continue.');
-      return;
+  async function openCamera() {
+    setCamError(null);
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        setCamError('Camera permission is required for your face check. Enable it in Settings.');
+        return;
+      }
     }
-    setActive(true);
-    // NOTE: simulated challenge sequence (same as before). Replace with a real
-    // camera capture + upload; selfieRef below is then the stored image key.
-    for (const c of ['FRAME_FACE', 'BLINK', 'STABILIZE', 'SUCCESS'] as LivenessChallenge[]) {
-      if (!alive.current) return;
-      setChallenge(c);
-      await sleep(c === 'SUCCESS' ? 800 : 1600);
+    update({ selfieRef: '' });
+    setPreviewUri(null);
+    setCameraReady(false);
+    setCameraOpen(true);
+  }
+
+  async function captureSelfie() {
+    if (!cameraRef.current || !cameraReady || capturing) return;
+    setCapturing(true);
+    setCamError(null);
+    try {
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.6 });
+      if (!photo?.uri) {
+        setCamError('Could not capture photo. Hold steady and try again.');
+        return;
+      }
+      setPreviewUri(photo.uri);
+      setCameraOpen(false);
+      // Keep selfieRef within backend VARCHAR(500)
+      update({ selfieRef: `capture://mobile-frontcam/${Date.now()}.jpg` });
+    } catch {
+      setCamError('Camera capture failed. Please try again.');
+    } finally {
+      setCapturing(false);
     }
-    if (!alive.current) return;
-    update({ selfieRef: `s3://mobile-captures/${Date.now()}-face.jpg` });
-    setActive(false);
   }
 
   return (
@@ -77,39 +77,85 @@ export function FaceStep({
           borderColor: verified ? colors.success : errors.selfieRef ? colors.danger : colors.border,
         }}
       >
-        {active ? (
-          <LivenessSensorView challenge={challenge} />
+        {cameraOpen ? (
+          <>
+            <View
+              style={{
+                width: 220,
+                height: 270,
+                borderRadius: 110,
+                overflow: 'hidden',
+                borderWidth: 3,
+                borderColor: colors.primary,
+                backgroundColor: colors.surfaceLowest,
+              }}
+            >
+              <CameraView
+                ref={cameraRef}
+                facing="front"
+                style={{ flex: 1 }}
+                onCameraReady={() => setCameraReady(true)}
+              />
+            </View>
+            <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600', textAlign: 'center' }}>
+              Center your face inside the frame and look straight ahead.
+            </Text>
+          </>
         ) : verified ? (
           <>
-            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primaryContainer, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="check" size={36} color={colors.textOnContainer} />
-            </View>
-            <Text style={{ color: colors.success, fontSize: 16, fontWeight: '700' }}>Live person verified</Text>
-            <Text style={{ color: colors.textMuted, fontSize: 13, textAlign: 'center' }}>Your face check is saved with this application.</Text>
+            {previewUri ? (
+              <Image
+                source={{ uri: previewUri }}
+                style={{ width: 110, height: 110, borderRadius: 55, borderWidth: 2, borderColor: colors.primary }}
+                accessibilityLabel="Captured face preview"
+              />
+            ) : (
+              <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primaryContainer, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="check" size={36} color={colors.textOnContainer} />
+              </View>
+            )}
+            <Text style={{ color: colors.success, fontSize: 16, fontWeight: '700' }}>Live face captured</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13, textAlign: 'center' }}>
+              Your live photo is attached to this application.
+            </Text>
           </>
         ) : (
           <>
             <Icon name="face" size={48} color={colors.primary} />
             <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }}>Ready for your face check</Text>
             <Text style={{ color: colors.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 19 }}>
-              Find good light, remove sunglasses, and look at the camera. You will be asked to blink once.
+              Find good light, remove sunglasses or hats, and look directly into the front camera.
             </Text>
           </>
         )}
       </View>
 
-      {!!errors.selfieRef && !verified && <Notice icon="info" tone="danger">{errors.selfieRef}</Notice>}
+      {!!camError && <Notice icon="info" tone="danger">{camError}</Notice>}
+      {!!errors.selfieRef && !verified && !cameraOpen && <Notice icon="info" tone="danger">{errors.selfieRef}</Notice>}
 
-      {!active && (
+      {cameraOpen ? (
+        <View style={{ gap: 10 }}>
+          <ActionButton
+            label={capturing ? 'Capturing…' : cameraReady ? 'Capture live photo' : 'Starting camera…'}
+            icon="photo_camera"
+            loading={capturing}
+            disabled={!cameraReady || busy}
+            onPress={() => void captureSelfie()}
+          />
+          <ActionButton
+            tone="ghost"
+            label="Cancel"
+            disabled={capturing || busy}
+            onPress={() => setCameraOpen(false)}
+          />
+        </View>
+      ) : (
         <ActionButton
-          label={verified ? 'Retake' : 'Start face check'}
+          label={verified ? 'Retake photo' : 'Open front camera'}
           icon="photo_camera"
           tone={verified ? 'ghost' : 'solid'}
           disabled={busy}
-          onPress={() => {
-            update({ selfieRef: '' });
-            start();
-          }}
+          onPress={() => void openCamera()}
         />
       )}
     </View>

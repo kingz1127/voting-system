@@ -14,6 +14,7 @@
       "package": "com.kingz1127.nigerianvoting",
       "permissions": [
         "INTERNET",
+        "CAMERA",
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
         "USE_BIOMETRIC"
@@ -21,6 +22,12 @@
     },
     "plugins": [
       ["expo-splash-screen", { "backgroundColor": "#FFFFFF" }],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "VoteNaija uses the camera to verify your face during registration and voting."
+        }
+      ],
       [
         "expo-build-properties",
         {

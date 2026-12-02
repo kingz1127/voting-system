@@ -11,7 +11,6 @@ import { ScreenBackground } from '../../components/ScreenBackground';
 import { useVoterHub } from '../../hooks/useVoterHub';
 import { initials } from '../../utils/format';
 import type { VoterStackParamList } from '../../navigation/VoterStack';
-// import { AuditScreen } from './AuditScreen';
 import { AuditScreen } from './audit/AuditScreen';
 import { BallotScreen } from './BallotScreen';
 import { LiveResultsScreen } from './LiveResultsScreen';
@@ -72,7 +71,7 @@ export function VoterHomeScreen(props: Props) {
       <AppHeader initials={initials(hub.profile.data?.fullName ?? '')} onAvatarPress={openMenu} />
       <View style={{ flex: 1 }}>
         {pane('home', <VoterHubScreen hub={hub} onGoToBallot={() => go('ballot')} onGoToResults={() => go('results')} />)}
-        {pane('ballot', <BallotScreen navigation={props.navigation} />)}
+        {pane('ballot', <BallotScreen hub={hub} onVoteCast={hub.reload} />)}
         {pane('results', <LiveResultsScreen hub={hub} visible={active === 'results'} />)}
         {pane('audit', <AuditScreen hub={hub} visible={active === 'audit'} />)}
       </View>
