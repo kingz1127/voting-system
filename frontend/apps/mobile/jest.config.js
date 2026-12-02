@@ -32,5 +32,6 @@ module.exports = {
     '^react-native-safe-area-context$': '<rootDir>/__mocks__/safe-area-context.js',
     '^@react-native-community/netinfo$': '<rootDir>/__mocks__/netinfo.js',
     '^react-native-keychain$': '<rootDir>/__mocks__/keychain.js',
+    '^expo-constants$': '<rootDir>/__mocks__/expo-constants.js',
   },
 };
