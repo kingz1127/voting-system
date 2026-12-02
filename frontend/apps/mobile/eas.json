@@ -13,21 +13,21 @@
       "distribution": "internal",
       "android": { "buildType": "apk" },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
+        "API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
       }
     },
     "production": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
+        "API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
       }
     },
     "release": {
       "distribution": "store",
       "android": { "buildType": "app-bundle" },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
+        "API_BASE_URL": "https://YOUR-GATEWAY.onrender.com"
       }
     }
   },
