@@ -22,5 +22,8 @@
   },
   "dependencies": {
     "qrcode": "^1.5.4"
+  },
+  "overrides": {
+    "csstype": "3.1.3"
   }
 }
