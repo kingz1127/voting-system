@@ -3,11 +3,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
 import type {
+  Candidate,
   LiveConnectionStatus,
   LiveResultsMessage,
   Office,
+  Party,
 } from '@nv/shared';
 import { electionApi } from '../api/electionApi';
+import { candidateApi } from '../api/candidateApi';
+import { partyApi } from '../api/partyApi';
 import { liveResultsApi } from '../api/liveResultsApi';
 import { connectLiveResults, type LiveResultsHandle } from '../api/liveResultsSocket';
 import { normalizeApiError } from '../api/client';
@@ -25,6 +29,7 @@ export function LiveResultsPage() {
     message?: string;
   } | null>(null);
   const [connStatus, setConnStatus] = useState<LiveConnectionStatus>('connecting');
+  const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
   const socketRef = useRef<LiveResultsHandle | null>(null);
 
   const cyclesQuery = useQuery({
@@ -33,13 +38,22 @@ export function LiveResultsPage() {
     staleTime: 30_000,
   });
 
+  const sortedCycles = useMemo(() => {
+    if (!cyclesQuery.data?.length) return [];
+    return [...cyclesQuery.data].sort((a, b) => {
+      const ta = Date.parse(a.startDateTime || '') || 0;
+      const tb = Date.parse(b.startDateTime || '') || 0;
+      return tb - ta; // newest first
+    });
+  }, [cyclesQuery.data]);
+
   const effectiveCycleId = useMemo(() => {
     if (selectedCycleId) return selectedCycleId;
-    if (!cyclesQuery.data?.length) return null;
-    const active = cyclesQuery.data.find((c) => c.status === 'ACTIVE');
-    const closed = cyclesQuery.data.find((c) => c.status === 'CLOSED');
-    return (active ?? closed ?? cyclesQuery.data[0])?.id ?? null;
-  }, [selectedCycleId, cyclesQuery.data]);
+    if (!sortedCycles.length) return null;
+    const active = sortedCycles.find((c) => c.status === 'ACTIVE');
+    const closed = sortedCycles.find((c) => c.status === 'CLOSED');
+    return (active ?? closed ?? sortedCycles[0])?.id ?? null;
+  }, [selectedCycleId, sortedCycles]);
 
   const officesQuery = useQuery({
     queryKey: ['live-results', 'offices', effectiveCycleId],
@@ -53,14 +67,7 @@ export function LiveResultsPage() {
     return officesQuery.data?.[0]?.id ?? null;
   }, [selectedOfficeId, officesQuery.data]);
 
-  const snapshotQuery = useQuery({
-    queryKey: ['live-results', 'snapshot', effectiveCycleId, effectiveOfficeId],
-    queryFn: () => liveResultsApi.snapshot(effectiveCycleId!, effectiveOfficeId!),
-    enabled: !!effectiveCycleId && !!effectiveOfficeId,
-    staleTime: 5_000,
-  });
-
-  const selectedCycle = cyclesQuery.data?.find((c) => c.id === effectiveCycleId);
+  const selectedCycle = sortedCycles.find((c) => c.id === effectiveCycleId);
   const isForceClosed =
     (selectedCycle?.status as string) === 'FORCE_CLOSED' ||
     (selectedCycle?.status === 'CLOSED' &&
@@ -68,9 +75,49 @@ export function LiveResultsPage() {
       new Date(selectedCycle.endDateTime) > new Date());
   const isNaturallyEnded = selectedCycle?.status === 'CLOSED' && !isForceClosed;
 
+  const snapshotQuery = useQuery({
+    queryKey: ['live-results', 'snapshot', effectiveCycleId, effectiveOfficeId],
+    queryFn: () => liveResultsApi.snapshot(effectiveCycleId!, effectiveOfficeId!),
+    enabled: !!effectiveCycleId && !!effectiveOfficeId && !isForceClosed,
+    staleTime: 5_000,
+  });
+
+  const candidatesQuery = useQuery({
+    queryKey: ['live-results', 'candidates', effectiveOfficeId],
+    queryFn: () => candidateApi.listForOffice(effectiveOfficeId!),
+    enabled: !!effectiveOfficeId && !isForceClosed,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const partiesQuery = useQuery({
+    queryKey: ['live-results', 'parties'],
+    queryFn: () => partyApi.list(),
+    enabled: !!effectiveCycleId && !isForceClosed,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const candidateById = useMemo(() => {
+    const map = new Map<string, Candidate>();
+    for (const c of candidatesQuery.data ?? []) {
+      map.set(c.id, c);
+    }
+    return map;
+  }, [candidatesQuery.data]);
+
+  const partyById = useMemo(() => {
+    const map = new Map<string, Party>();
+    for (const p of partiesQuery.data ?? []) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [partiesQuery.data]);
+
   useEffect(() => {
     setMessages([]);
     setWsVisibility(null);
+    setBrokenPhotos({});
   }, [effectiveCycleId, effectiveOfficeId]);
 
   useEffect(() => {
@@ -134,7 +181,6 @@ export function LiveResultsPage() {
     );
   }
 
-  // Snapshot query errored (e.g. 500, network down): show a retryable error banner
   if (snapshotQuery.isError) {
     return (
       <div className="max-w-4xl mx-auto p-6 space-y-4">
@@ -160,20 +206,58 @@ export function LiveResultsPage() {
         'Results will be published when the election closes.')
     : null;
 
-  // If force-closed or results are hidden until close: purge displayed tallies
-  const rawChartData =
+  const baseTallies =
     isForceClosed || !resultsVisible
       ? []
       : messages.length > 0
       ? messages
       : snapshot?.entries ?? [];
 
-  // Sort descending: highest votes at the top
-  const sortedChartData = [...rawChartData].sort((a, b) => b.newCount - a.newCount);
+  // Include approved candidates for this office with 0 votes when results are visible
+  const mergedChartData = useMemo(() => {
+    if (isForceClosed || !resultsVisible) return [];
+    const byId = new Map<string, LiveResultsMessage>();
+    for (const m of baseTallies) {
+      byId.set(m.candidateId, m);
+    }
+    if (effectiveOfficeId && (snapshot !== undefined || messages.length > 0)) {
+      const fallbackTimestamp = snapshot?.updatedAt ?? new Date().toISOString();
+      for (const c of candidatesQuery.data ?? []) {
+        if (!byId.has(c.id)) {
+          byId.set(c.id, {
+            electionCycleId: effectiveCycleId,
+            officeId: effectiveOfficeId,
+            candidateId: c.id,
+            newCount: 0,
+            currentHash: '',
+            updatedAt: fallbackTimestamp,
+          });
+        }
+      }
+    }
+    return Array.from(byId.values());
+  }, [
+    isForceClosed,
+    resultsVisible,
+    baseTallies,
+    effectiveCycleId,
+    effectiveOfficeId,
+    snapshot,
+    messages.length,
+    candidatesQuery.data,
+  ]);
+
+  const sortedChartData = [...mergedChartData].sort((a, b) => {
+    if (b.newCount !== a.newCount) return b.newCount - a.newCount;
+    const nameA = candidateById.get(a.candidateId)?.name ?? a.candidateId;
+    const nameB = candidateById.get(b.candidateId)?.name ?? b.candidateId;
+    return nameA.localeCompare(nameB);
+  });
+
   const totalVotesCount = sortedChartData.reduce((acc, curr) => acc + curr.newCount, 0);
 
   const lastUpdated =
-    sortedChartData.reduce<string | null>(
+    baseTallies.reduce<string | null>(
       (latest, m) => (!latest || m.updatedAt > latest ? m.updatedAt : latest),
       null,
     ) ??
@@ -227,11 +311,20 @@ export function LiveResultsPage() {
             }}
             className="input text-sm"
           >
-            {cyclesQuery.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.year} ({c.status})
-              </option>
-            ))}
+            {sortedCycles.map((c) => {
+              const dateLabel = c.startDateTime
+                ? new Date(c.startDateTime).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                  })
+                : '';
+              return (
+                <option key={c.id} value={c.id}>
+                  {c.year}
+                  {dateLabel ? ` (${dateLabel})` : ''} — {c.status}
+                </option>
+              );
+            })}
           </select>
         </div>
 
@@ -253,7 +346,7 @@ export function LiveResultsPage() {
         )}
       </div>
 
-      {/* Force-Closed Banner: Purges candidate data and announces termination */}
+      {/* Force-Closed Banner */}
       {isForceClosed && (
         <div
           role="alert"
@@ -288,7 +381,7 @@ export function LiveResultsPage() {
 
       {!isForceClosed && <ConnectionStatusBanner status={connStatus} lastUpdated={lastUpdated} />}
 
-      {/* Leaderboard Results (Sorted from top winner to lowest) */}
+      {/* Leaderboard Results */}
       {!isForceClosed && (
         <div className="space-y-4">
           {sortedChartData.length === 0 ? (
@@ -298,6 +391,13 @@ export function LiveResultsPage() {
           ) : (
             <div className="space-y-3">
               {sortedChartData.map((candidate, idx) => {
+                const info = candidateById.get(candidate.candidateId);
+                const party = info?.partyId ? partyById.get(info.partyId) : undefined;
+                const displayName =
+                  info?.name ?? `Candidate ID: ${candidate.candidateId.slice(0, 10)}…`;
+                const photoUrl = !brokenPhotos[candidate.candidateId]
+                  ? resolveCandidatePhotoUrl(info?.photoRef)
+                  : null;
                 const isLeading = idx === 0 && candidate.newCount > 0;
                 const max = Math.max(...sortedChartData.map((x) => x.newCount), 1);
                 const pct = totalVotesCount > 0 ? (candidate.newCount / totalVotesCount) * 100 : 0;
@@ -310,24 +410,53 @@ export function LiveResultsPage() {
                       isLeading ? 'border-2 border-primary shadow-md' : ''
                     }`}
                   >
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-bold text-text dark:text-white">
+                    <div className="flex justify-between items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="font-mono text-sm font-bold text-text dark:text-white shrink-0">
                           #{idx + 1}
                         </span>
-                        <div>
-                          <span className="text-sm font-bold text-text dark:text-white">
-                            Candidate ID: {candidate.candidateId.slice(0, 10)}…
-                          </span>
-                          {isLeading && (
-                            <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs">
-                              ★ {isNaturallyEnded ? 'WINNER / ELECTED' : 'CURRENT LEADER'}
+
+                        {photoUrl ? (
+                          <img
+                            src={photoUrl}
+                            alt={displayName}
+                            onError={() =>
+                              setBrokenPhotos((prev) => ({
+                                ...prev,
+                                [candidate.candidateId]: true,
+                              }))
+                            }
+                            className="w-11 h-11 rounded-full object-cover border border-border dark:border-surface-borderDark shrink-0 bg-gray-100 dark:bg-gray-800"
+                          />
+                        ) : (
+                          <div
+                            aria-hidden
+                            className="w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm bg-primary/10 text-primary border border-primary/20 shrink-0"
+                          >
+                            {initials(info?.name)}
+                          </div>
+                        )}
+
+                        <div className="min-w-0">
+                          <div className="flex items-center flex-wrap gap-2">
+                            <span className="text-sm font-bold text-text dark:text-white truncate">
+                              {displayName}
                             </span>
+                            {isLeading && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs">
+                                ★ {isNaturallyEnded ? 'WINNER / ELECTED' : 'CURRENT LEADER'}
+                              </span>
+                            )}
+                          </div>
+                          {party?.name && (
+                            <p className="text-xs text-text-muted dark:text-gray-400 truncate">
+                              {party.name}
+                            </p>
                           )}
                         </div>
                       </div>
 
-                      <div className="text-right">
+                      <div className="text-right shrink-0">
                         <span className="text-base font-extrabold text-text dark:text-white">
                           {candidate.newCount.toLocaleString()} votes
                         </span>
@@ -364,6 +493,25 @@ export function LiveResultsPage() {
       </footer>
     </motion.main>
   );
+}
+
+function resolveCandidatePhotoUrl(photoRef?: string | null): string | null {
+  if (!photoRef) return null;
+  const trimmed = photoRef.trim();
+  if (!trimmed || trimmed.startsWith('s3://')) return null;
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
+  const base = config.apiBaseUrl.replace(/\/+$/, '');
+  if (trimmed.startsWith('/')) return `${base}${trimmed}`;
+  if (trimmed.startsWith('uploads/')) return `${base}/${trimmed}`;
+  return `${base}/uploads/candidate-photos/${trimmed}`;
+}
+
+function initials(name?: string): string {
+  if (!name) return '?';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 function ConnectionStatusBanner({
