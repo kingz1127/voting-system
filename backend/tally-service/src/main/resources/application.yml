@@ -167,4 +167,4 @@ springdoc:
 logging:
   level:
     root: WARN
-    com.votingapp: INFO    com.votingapp: INFO
+    com.votingapp: INFO
