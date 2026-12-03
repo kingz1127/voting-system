@@ -25,7 +25,14 @@ public class ElectionStatusEventConsumer {
         this.lifecycle = lifecycle;
     }
 
-    @KafkaListener(topics = KafkaTopics.ELECTION_STATUS_CHANGED, groupId = "tally-service-election")
+    @KafkaListener(
+            topics = KafkaTopics.ELECTION_STATUS_CHANGED,
+            groupId = "tally-service-election",
+            properties = {
+                    "spring.json.use.type.headers=false",
+                    "spring.json.value.default.type=com.votingapp.common.events.ElectionStatusChangedEvent"
+            }
+    )
     public void onStatusChanged(ElectionStatusChangedEvent event, Acknowledgment ack) {
         try {
             if (ElectionStatusChangedEvent.STATUS_CLOSED.equals(event.status())) {
