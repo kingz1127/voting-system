@@ -1,5 +1,3 @@
-
-
 import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -22,6 +20,10 @@ export function LiveResultsPage() {
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
   const [selectedOfficeId, setSelectedOfficeId] = useState<string | null>(null);
   const [messages, setMessages] = useState<LiveResultsMessage[]>([]);
+  const [wsVisibility, setWsVisibility] = useState<{
+    resultsVisible: boolean;
+    message?: string;
+  } | null>(null);
   const [connStatus, setConnStatus] = useState<LiveConnectionStatus>('connecting');
   const socketRef = useRef<LiveResultsHandle | null>(null);
 
@@ -61,11 +63,14 @@ export function LiveResultsPage() {
   const selectedCycle = cyclesQuery.data?.find((c) => c.id === effectiveCycleId);
   const isForceClosed =
     (selectedCycle?.status as string) === 'FORCE_CLOSED' ||
-    (selectedCycle?.status === 'CLOSED' && selectedCycle.endDateTime && new Date(selectedCycle.endDateTime) > new Date());
+    (selectedCycle?.status === 'CLOSED' &&
+      selectedCycle.endDateTime &&
+      new Date(selectedCycle.endDateTime) > new Date());
   const isNaturallyEnded = selectedCycle?.status === 'CLOSED' && !isForceClosed;
 
   useEffect(() => {
     setMessages([]);
+    setWsVisibility(null);
   }, [effectiveCycleId, effectiveOfficeId]);
 
   useEffect(() => {
@@ -74,10 +79,23 @@ export function LiveResultsPage() {
     const handle = connectLiveResults(
       effectiveCycleId,
       effectiveOfficeId,
-      (msg) => {
+      (update) => {
+        setWsVisibility({
+          resultsVisible: update.resultsVisible,
+          message: update.message,
+        });
+
+        if (!update.resultsVisible) {
+          setMessages([]);
+          return;
+        }
+
         setMessages((prev) => {
-          const filtered = prev.filter((m) => m.candidateId !== msg.candidateId);
-          return [...filtered, msg].slice(-50);
+          const byCandidate = new Map(prev.map((m) => [m.candidateId, m]));
+          for (const entry of update.entries) {
+            byCandidate.set(entry.candidateId, entry);
+          }
+          return Array.from(byCandidate.values());
         });
       },
       setConnStatus,
@@ -132,23 +150,35 @@ export function LiveResultsPage() {
   const office = officesQuery.data?.find((o) => o.id === effectiveOfficeId);
   const snapshot = snapshotQuery.data;
 
-  // If force-closed: completely purge candidate listings and results for transparency
-  const rawChartData = isForceClosed
-    ? []
-    : messages.length > 0
-    ? messages
-    : snapshot
-    ? [{ ...snapshot }]
-    : [];
+  const resultsVisible = wsVisibility
+    ? wsVisibility.resultsVisible
+    : (snapshot?.resultsVisible ?? true);
+
+  const hiddenMessage = !resultsVisible
+    ? (wsVisibility?.message ??
+        snapshot?.message ??
+        'Results will be published when the election closes.')
+    : null;
+
+  // If force-closed or results are hidden until close: purge displayed tallies
+  const rawChartData =
+    isForceClosed || !resultsVisible
+      ? []
+      : messages.length > 0
+      ? messages
+      : snapshot?.entries ?? [];
 
   // Sort descending: highest votes at the top
   const sortedChartData = [...rawChartData].sort((a, b) => b.newCount - a.newCount);
   const totalVotesCount = sortedChartData.reduce((acc, curr) => acc + curr.newCount, 0);
 
-  const lastUpdated = sortedChartData.reduce<string | null>(
-    (latest, m) => (!latest || m.updatedAt > latest ? m.updatedAt : latest),
-    null,
-  );
+  const lastUpdated =
+    sortedChartData.reduce<string | null>(
+      (latest, m) => (!latest || m.updatedAt > latest ? m.updatedAt : latest),
+      null,
+    ) ??
+    snapshot?.updatedAt ??
+    null;
 
   return (
     <motion.main
@@ -263,7 +293,7 @@ export function LiveResultsPage() {
         <div className="space-y-4">
           {sortedChartData.length === 0 ? (
             <div className="p-8 border border-border dark:border-surface-borderDark rounded-lg text-center text-text-muted dark:text-gray-400 bg-surface dark:bg-surface-raisedDark">
-              No votes tallied yet for this race. Results stream here in real time.
+              {hiddenMessage ?? 'No votes tallied yet for this race. Results stream here in real time.'}
             </div>
           ) : (
             <div className="space-y-3">

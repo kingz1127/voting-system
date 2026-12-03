@@ -8,19 +8,94 @@ export interface LiveResultsHandle {
   status: () => LiveConnectionStatus;
 }
 
+export interface LiveResultsSocketUpdate {
+  resultsVisible: boolean;
+  message?: string;
+  entries: LiveResultsMessage[];
+}
+
+interface RawLiveSocketPayload {
+  electionCycleId?: unknown;
+  officeId?: unknown;
+  candidates?: Array<{ candidateId?: unknown; count?: unknown }>;
+  updatedAt?: unknown;
+  resultsVisible?: unknown;
+  message?: unknown;
+  // Legacy single-candidate fallback
+  candidateId?: unknown;
+  newCount?: unknown;
+}
+
+function parseSocketPayload(raw: RawLiveSocketPayload): LiveResultsSocketUpdate | null {
+  if (
+    typeof raw.electionCycleId !== 'string' ||
+    typeof raw.officeId !== 'string' ||
+    typeof raw.updatedAt !== 'string'
+  ) {
+    return null;
+  }
+
+  if (raw.resultsVisible === false) {
+    return {
+      resultsVisible: false,
+      message:
+        typeof raw.message === 'string'
+          ? raw.message
+          : 'Results will be published when the election closes',
+      entries: [],
+    };
+  }
+
+  if (Array.isArray(raw.candidates)) {
+    const entries: LiveResultsMessage[] = [];
+    for (const c of raw.candidates) {
+      if (typeof c?.candidateId === 'string' && typeof c?.count === 'number') {
+        entries.push({
+          electionCycleId: raw.electionCycleId,
+          officeId: raw.officeId,
+          candidateId: c.candidateId,
+          newCount: c.count,
+          updatedAt: raw.updatedAt,
+        });
+      }
+    }
+    return { resultsVisible: true, entries };
+  }
+
+  if (typeof raw.candidateId === 'string' && typeof raw.newCount === 'number') {
+    return {
+      resultsVisible: true,
+      entries: [
+        {
+          electionCycleId: raw.electionCycleId,
+          officeId: raw.officeId,
+          candidateId: raw.candidateId,
+          newCount: raw.newCount,
+          updatedAt: raw.updatedAt,
+        },
+      ],
+    };
+  }
+
+  return null;
+}
+
 export function connectLiveResults(
   electionCycleId: string,
   officeId: string,
-  onMessage: (msg: LiveResultsMessage) => void,
+  onUpdate: (update: LiveResultsSocketUpdate) => void,
   onStatus: (status: LiveConnectionStatus) => void,
 ): LiveResultsHandle {
   let currentStatus: LiveConnectionStatus = 'connecting';
   let subscription: StompSubscription | null = null;
   let reconnectAttempt = 0;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let closed = false;
 
   const client = new Client({
+    // SockJS expects an http(s) URL; convert ws:// -> http:// and wss:// -> https://.
     webSocketFactory: () => new SockJS(config.wsBaseUrl.replace(/^ws/, 'http') + '/ws'),
-    reconnectDelay: 0,
+    reconnectDelay: 0, // Managed manually for jittered exponential backoff.
     heartbeatIncoming: 10_000,
     heartbeatOutgoing: 10_000,
     debug: () => {},
@@ -40,33 +115,46 @@ export function connectLiveResults(
       `/topic/live-results/${electionCycleId}/${officeId}`,
       (frame: IMessage) => {
         try {
-          const parsed = JSON.parse(frame.body) as LiveResultsMessage;
-          if (
-            typeof parsed.candidateId === 'string' &&
-            typeof parsed.newCount === 'number' &&
-            typeof parsed.updatedAt === 'string'
-          ) {
-            onMessage(parsed);
+          const parsed = JSON.parse(frame.body) as RawLiveSocketPayload;
+          const update = parseSocketPayload(parsed);
+          if (update) {
+            onUpdate(update);
           }
         } catch {
-          // ignore
+          if (import.meta.env.DEV) {
+            // eslint-disable-next-line no-console
+            console.warn('[liveResultsSocket] Unparseable message:', frame.body);
+          }
         }
       },
     );
   };
 
-  client.onStompError = () => scheduleReconnect();
-  client.onWebSocketClose = () => { subscription = null; scheduleReconnect(); };
-  client.onWebSocketError = () => scheduleReconnect();
+  client.onStompError = () => {
+    scheduleReconnect();
+  };
+
+  client.onWebSocketClose = () => {
+    subscription = null;
+    scheduleReconnect();
+  };
+
+  client.onWebSocketError = () => {
+    scheduleReconnect();
+  };
 
   function scheduleReconnect() {
-    if (!client.active) return;
+    if (closed || !client.active) return;
+    if (reconnectTimer) return;
     reconnectAttempt += 1;
     setStatus('reconnecting');
     const base = Math.min(30_000, 1000 * Math.pow(2, reconnectAttempt));
     const jitter = Math.floor(Math.random() * Math.min(1000, base * 0.3));
-    setTimeout(() => {
-      if (client.active) client.activate();
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (!closed && client.active) {
+        client.activate();
+      }
     }, base + jitter);
   }
 
@@ -75,6 +163,11 @@ export function connectLiveResults(
 
   return {
     close: () => {
+      closed = true;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       subscription?.unsubscribe();
       void client.deactivate();
       setStatus('disconnected');

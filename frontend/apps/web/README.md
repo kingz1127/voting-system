@@ -10,6 +10,7 @@ React + Vite single-page application for public election information, voter serv
 | Live Results (public) | `/results` | Real-time election results via REST polling + STOMP-over-SockJS WebSocket |
 | Voter Lookup | `/lookup` | AIN-based voter lookup (displays "no matching record" until backend public endpoint exists) |
 | Voter Login | `/login` | Voter authentication (Voter ID + password) |
+| Voter Profile | `/voter/profile` | Voter registration details + download/share demo voter ID card (PDF) |
 | Voter Ballot | `/voter/ballot` | Ballot selection and vote casting |
 | Vote Confirmation | `/voter/confirm` | Review and confirm vote before casting |
 | Vote Receipt | `/voter/receipt` | Ballot token receipt after successful vote |
@@ -89,6 +90,15 @@ One-time: in GitHub repo Settings → Pages, set **Build and deployment → Sour
 - Axios 1.7.7 (HTTP client)
 - Zustand 5.0.1 (lightweight state)
 - Vitest 2.1.4 + Testing Library (unit tests)
+
+## Voter ID Card (Demo)
+
+Signed-in voters can download and share their demo voter ID card at `/voter/profile`:
+
+- **Download:** Generates a print-friendly 2-page card (front + back) using the browser's print dialog. Choose "Save as PDF" to download.
+- **Share:** Uses the Web Share API if available; otherwise copies the App Identity Number (AIN) to the clipboard.
+- **Contents:** VIN, AIN, full name, state, LGA, ward, date of birth, registration status, senatorial district, federal constituency, and optional face photo.
+- **Disclaimer:** Every card is clearly marked "DEMO — NOT AN OFFICIAL DOCUMENT — NOT AFFILIATED WITH INEC." It cannot be used for voting or official identification.
 
 ## Related Docs
 

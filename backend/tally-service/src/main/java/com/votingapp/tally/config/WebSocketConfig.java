@@ -12,10 +12,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        // CORS is handled at the gateway level (globalcors in application.yml).
-        // The tally-service must NOT add its own Access-Control-Allow-Origin header
-        // or the browser will see duplicate values and block the request.
-        registry.addEndpoint("/ws").withSockJS();
+        // Gateway enforces the allowed-origins list and deduplicates CORS headers.
+        registry.addEndpoint("/ws")
+                .setAllowedOriginPatterns("*")
+                .withSockJS();
     }
 
     @Override

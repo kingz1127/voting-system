@@ -44,6 +44,7 @@ All 14 containers ran healthy, and all 11 backend services answered `UP` on `/ac
 - **Live results page no longer crashes on empty snapshot** (`GET /live-results/{cycleId}/{officeId}/snapshot` returns 404 when no votes tallied yet). The frontend now handles 404/410 gracefully — shows "No votes tallied yet" instead of a JavaScript `TypeError`. See `frontend/apps/web/README.md` and `frontend/apps/mobile/README.md`.
 - **WebSocket CORS duplicate header fixed.** Removed `setAllowedOriginPatterns("*")` from the tally-service STOMP endpoint so the gateway's `globalcors` is the sole source of `Access-Control-Allow-Origin`. SockJS `/ws/info` no longer blocked by the browser.
 - **Stricter selfie validation.** Face photos now require: minimum 300×300 px, maximum 4000×4000 px, aspect ratio 0.75–1.33, and real image content (magic bytes verified). Client-side pre-validation gives immediate feedback; backend rejects invalid uploads with HTTP 400. `selfieRef` must match a valid storage path format.
+- **Voter ID card download & share (web + mobile).** Signed-in voters can generate a 2-page DEMO voter ID card PDF. Web: `/voter/profile` → "Create Card PDF" opens the browser print dialog (choose "Save as PDF") or "Share" copies the AIN to clipboard. Mobile: Voter Profile screen → "Download or Share Demo Card as PDF" opens the native share sheet (Save to Files / Downloads). Every card is marked "DEMO — NOT AN OFFICIAL DOCUMENT — NOT AFFILIATED WITH INEC." See `frontend/apps/web/README.md` and `frontend/apps/mobile/README.md`.
 
 ### What PR 1–3b delivered
 

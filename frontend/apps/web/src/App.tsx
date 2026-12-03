@@ -12,6 +12,7 @@ import { ChangePasswordPage } from './pages/auth/ChangePasswordPage';
 import { LiveResultsPage } from './pages/LiveResultsPage';
 import { VoterLookupPage } from './pages/VoterLookupPage';
 import { TallyVerificationPage } from './pages/TallyVerificationPage';
+import { VoterProfilePage } from './pages/voter/VoterProfilePage';
 
 // Support Staff Workspace
 import { SupportDashboardPage } from './pages/support/SupportDashboardPage';
@@ -74,6 +75,7 @@ export function App() {
           <Route path="/voter/ballot" element={<MobileAppNoticePage mode="vote" />} />
           <Route path="/voter/vote/:officeId" element={<MobileAppNoticePage mode="vote" />} />
           <Route path="/voter/receipt" element={<MobileAppNoticePage mode="vote" />} />
+          <Route path="/voter/profile" element={<VoterProfilePage />} />
 
           <Route path="/auth/verify-otp" element={<VerifyOtpPage />} />
           <Route path="/auth/change-password" element={<ChangePasswordPage />} />

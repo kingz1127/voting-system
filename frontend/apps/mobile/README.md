@@ -37,6 +37,15 @@ The live results screen shows aggregate candidate counts for the selected electi
 - **Auto-reconnect:** Exponential backoff with jitter, capped at 30 seconds
 - **Socket give-up:** Falls back to polling after 12 seconds if WebSocket unavailable
 
+## Voter ID Card (Demo)
+
+Signed-in voters can download and share their demo voter ID card from the Voter Profile screen:
+
+- **Download / Share:** Tapping "Download or Share Demo Card as PDF" generates a 2-page DEMO voter card PDF (front + back) using `react-native-html-to-pdf`, then opens the native share sheet. On iOS choose "Save to Files"; on Android choose "Save to Downloads" — this single action covers both download and share.
+- **Sharing targets:** Email, WhatsApp, Messages, or any app that accepts PDF files.
+- **Contents:** VIN, AIN, full name, state, LGA, ward, date of birth, registration status, senatorial district, federal constituency, face photo (if on file), and a demo QR code containing VIN + AIN.
+- **Disclaimer:** Every card is clearly marked "DEMO VOTER CARD · NOT AN OFFICIAL DOCUMENT." It cannot be used for voting or official identification.
+
 ## Selfie / Face Photo
 
 Selfie capture during voter registration requires:
