@@ -89,9 +89,17 @@ export function useLiveTally({ electionCycleId, officeId, enabled, phase }: Opti
       handle = connectLiveResults(
         electionCycleId,
         officeId,
-        (msg) => {
-          if (id !== run.current) return;
-          setCounts((c) => (msg.newCount > (c[msg.candidateId] ?? -1) ? { ...c, [msg.candidateId]: msg.newCount } : c));
+        (update) => {
+          if (id !== run.current || !update.resultsVisible) return;
+          setCounts((c) => {
+            const next = { ...c };
+            for (const entry of update.entries) {
+              if (entry.newCount > (next[entry.candidateId] ?? -1)) {
+                next[entry.candidateId] = entry.newCount;
+              }
+            }
+            return next;
+          });
           setLastUpdated(new Date());
         },
         (s) => {
