@@ -14,10 +14,11 @@
 // ──────────────────────────────────────────────────────────────────────────
 
 const EAS_PROJECT_BUILDS =
-  'https://expo.dev/artifacts/eas/rTIqS0-8jWwu6xiInJLSCXSS4BfHyFXfIoWZmTRlAA4.apk';
+  'https://expo.dev/artifacts/eas/ODJsnLe2xXp0ssrKHLkUxRUMptNcjnWkes9zkgx51Gw.apk';
+
 
 export const INSTALL_LINKS = {
-  android: 'https://expo.dev/artifacts/eas/rTIqS0-8jWwu6xiInJLSCXSS4BfHyFXfIoWZmTRlAA4.apk',
+  android: 'https://expo.dev/artifacts/eas/ODJsnLe2xXp0ssrKHLkUxRUMptNcjnWkes9zkgx51Gw.apk',
   ios: EAS_PROJECT_BUILDS,
 } as const;
 
