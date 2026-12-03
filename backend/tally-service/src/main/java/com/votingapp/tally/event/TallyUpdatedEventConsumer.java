@@ -19,7 +19,14 @@ public class TallyUpdatedEventConsumer {
         this.broadcaster = broadcaster;
     }
 
-    @KafkaListener(topics = KafkaTopics.TALLY_UPDATED, groupId = "tally-live-results")
+    @KafkaListener(
+            topics = KafkaTopics.TALLY_UPDATED,
+            groupId = "tally-live-results",
+            properties = {
+                    "spring.json.use.type.headers=false",
+                    "spring.json.value.default.type=com.votingapp.common.events.TallyUpdatedEvent"
+            }
+    )
     public void onTallyUpdated(TallyUpdatedEvent event, Acknowledgment ack) {
         try {
             broadcaster.broadcast(event);
