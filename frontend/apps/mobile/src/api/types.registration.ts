@@ -17,6 +17,8 @@ export interface IdentityRegistrationResponse {
   appIdentityNumber: string;
   status: string; // PENDING_EMAIL_VERIFICATION
   issuedAt: string;
+  /** Login account id; must be sent to POST /voters/register so /voters/me can find the profile. */
+  userId?: string;
 }
 
 // POST /identity/verify-email (200)

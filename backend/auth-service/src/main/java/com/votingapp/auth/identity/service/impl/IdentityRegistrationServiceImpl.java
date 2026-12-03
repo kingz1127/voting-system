@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.UUID;
 import java.time.LocalDate;
 
 @Service
@@ -76,6 +77,7 @@ public class IdentityRegistrationServiceImpl implements IdentityRegistrationServ
         IdentityRegistration finalEntity = repository.saveAndFlush(saved);
 
         // Create UserAccount with role VOTER and hashed password so the citizen can log in
+        UUID userId = null;
         if (request.password() != null && !request.password().isBlank()) {
             String passwordHash = passwordEncoder.encode(request.password());
             UserAccount account = new UserAccount(
@@ -88,7 +90,7 @@ public class IdentityRegistrationServiceImpl implements IdentityRegistrationServ
                     true,
                     now
             );
-            userAccountRepository.save(account);
+            userId = userAccountRepository.save(account).getId();
             log.info("Created voter UserAccount for AIN={} email={}", identityNumber, normalizedEmail);
         }
 
@@ -99,7 +101,8 @@ public class IdentityRegistrationServiceImpl implements IdentityRegistrationServ
                 finalEntity.getId(),
                 finalEntity.getAppIdentityNumber(),
                 finalEntity.getStatus().name(),
-                finalEntity.getCreatedAt()
+                finalEntity.getCreatedAt(),
+                userId
         );
     }
 

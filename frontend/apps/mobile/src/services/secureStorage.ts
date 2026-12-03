@@ -108,6 +108,8 @@ const REGISTRATION_SERVICE = 'ng.nv.registration';
 export interface PendingRegistration {
   identityId: string;
   appIdentityNumber: string;
+  /** Login account id returned by POST /identity/register. */
+  userId?: string;
   email: string;
   fullName: string;
   selfieRef: string;

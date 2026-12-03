@@ -83,6 +83,7 @@ export function VoterRegisterScreen({ navigation }: Props) {
   async function submitVoter(p: PendingRegistration) {
     try {
       await registrationApi.registerVoter({
+        userId: p.userId,
         appIdentityNumber: p.appIdentityNumber,
         fullName: p.fullName,
         registeredState: p.registeredState as NigerianState,
@@ -133,6 +134,7 @@ export function VoterRegisterScreen({ navigation }: Props) {
       });
       p = {
         identityId: res.id,
+        userId: res.userId,
         appIdentityNumber: res.appIdentityNumber,
         email: form.email.trim().toLowerCase(),
         fullName: form.fullName.trim(),
