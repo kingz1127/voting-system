@@ -44,12 +44,14 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: tally-service
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       auto-offset-reset: earliest
       enable-auto-commit: false
       max-poll-records: 100
       properties:
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: "com.votingapp.common.events"
     listener:
       ack-mode: manual_immediate
@@ -86,12 +88,14 @@ app:
     # true  = while the election is open only ADMIN / SUPER_ADMIN can read counts and the chain export;
     #         voters get 403 until it closes (consistent with live-results). Turn on before a real election.
     hide-counts-before-close: ${TALLY_HIDE_COUNTS_BEFORE_CLOSE:false}
+  live-results:
+    results-visible-before-close: ${LIVE_RESULTS_VISIBLE_BEFORE_CLOSE:false}
   crypto:
     aes-key: ${TALLY_AES_KEY:}
   services:
     election:
       base-url: ${ELECTION_SERVICE_URL:http://localhost:8084}
-      timeout: PT5S
+      timeout: PT30S
   election-status-cache:
     ttl: PT30S
 
@@ -163,4 +167,4 @@ springdoc:
 logging:
   level:
     root: WARN
-    com.votingapp: INFO
+    com.votingapp: INFO    com.votingapp: INFO
