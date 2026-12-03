@@ -26,9 +26,6 @@ export function buildVoterCardPrintHtml(d: VoterCardPrintData): string {
     : `<div class="avatar">👤</div>`;
 
   const qrPayload = `VOTENAIJA-DEMO|VIN:${d.vin}|AIN:${d.ain}`;
-  // Note: QR code rendered client-side by browser print; the placeholder below
-  // is replaced by a QR code <canvas> via the init script.
-  const qrPlaceholder = `<div class="qr-placeholder">QR CODE (VIN + AIN)</div>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -346,7 +343,6 @@ export function buildVoterCardPrintHtml(d: VoterCardPrintData): string {
     padding-top: 8pt;
   }
 
-  /* Print-only: hide browser headers/footers by setting margins small */
   @media print {
     body { -webkit-print-color-adjust: exact; }
     .no-print { display: none !important; }
@@ -356,7 +352,6 @@ export function buildVoterCardPrintHtml(d: VoterCardPrintData): string {
 </style>
 </head>
 <body>
-  <!-- Non-print controls -->
   <div class="no-print" style="padding: 16px; background: #0F7A3D; color: #FFFFFF; font-family: system-ui; font-size: 14px; border-radius: 8px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; justify-content: center;">
     <button id="printCardBtn" style="background: #FFFFFF; color: #0F7A3D; border: none; padding: 10px 20px; border-radius: 6px; font-weight: 800; cursor: pointer; font-size: 14px;">🖨️ Print / Save as PDF</button>
     <button id="shareCardBtn" style="background: rgba(255,255,255,0.2); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.4); padding: 10px 20px; border-radius: 6px; font-weight: 800; cursor: pointer; font-size: 14px;">📤 Share</button>
@@ -473,24 +468,21 @@ export function buildVoterCardPrintHtml(d: VoterCardPrintData): string {
   </div>
 
 <script>
-  // Render QR code client-side using a minimal QR generator (data URI fallback)
   const payload = ${JSON.stringify(qrPayload)};
+  const ainValue = ${JSON.stringify(d.ain)};
   const canvas = document.getElementById('qrCanvas');
   if (canvas) {
     const ctx = canvas.getContext('2d');
-    const size = 110; // pt at 96dpi ≈ 149px
+    const size = 110;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = size * 4 * dpr;
     canvas.height = size * 4 * dpr;
     ctx.scale(dpr * 4, dpr * 4);
-    // Simple QR: draw a pattern based on payload hash (deterministic)
-    // In production, use a proper QR library. This draws a scannable-looking pattern.
     const seed = hashCode(payload);
     const moduleCount = 25;
     const moduleSize = size / moduleCount;
     for (let r = 0; r < moduleCount; r++) {
       for (let c = 0; c < moduleCount; c++) {
-        // Finder patterns (corners)
         const isFinder = (
           (r < 7 && c < 7) ||
           (r < 7 && c >= moduleCount - 7) ||
@@ -518,21 +510,19 @@ export function buildVoterCardPrintHtml(d: VoterCardPrintData): string {
     return h;
   }
 
-  // Wire up buttons
   document.getElementById('printCardBtn')?.addEventListener('click', () => {
     window.print();
   });
   document.getElementById('shareCardBtn')?.addEventListener('click', async () => {
     const title = 'VoteNaija Demo Voter Card';
-    const text = 'My demo voter card from VoteNaija — AIN: ${escapeHtml(d.ain)}';
+    const text = 'My demo voter card from VoteNaija — AIN: ' + ainValue;
     const url = window.location.href;
     if (navigator.share) {
       try { await navigator.share({ title, text, url }); return; } catch {}
     }
-    // Fallback: copy AIN to clipboard
     try {
-      await navigator.clipboard.writeText(d.ain);
-      alert('AIN copied to clipboard: ' + d.ain);
+      await navigator.clipboard.writeText(ainValue);
+      alert('AIN copied to clipboard: ' + ainValue);
     } catch {}
   });
   document.getElementById('closeCardBtn')?.addEventListener('click', () => {
