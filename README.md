@@ -39,6 +39,12 @@ See [`docs/voting-integrity-limitations.md`](docs/voting-integrity-limitations.m
 
 All 14 containers ran healthy, and all 11 backend services answered `UP` on `/actuator/health` in the local Docker Compose stack. Docker Compose is the supported local runtime.
 
+### Recent Fixes & Improvements
+
+- **Live results page no longer crashes on empty snapshot** (`GET /live-results/{cycleId}/{officeId}/snapshot` returns 404 when no votes tallied yet). The frontend now handles 404/410 gracefully — shows "No votes tallied yet" instead of a JavaScript `TypeError`. See `frontend/apps/web/README.md` and `frontend/apps/mobile/README.md`.
+- **WebSocket CORS duplicate header fixed.** Removed `setAllowedOriginPatterns("*")` from the tally-service STOMP endpoint so the gateway's `globalcors` is the sole source of `Access-Control-Allow-Origin`. SockJS `/ws/info` no longer blocked by the browser.
+- **Stricter selfie validation.** Face photos now require: minimum 300×300 px, maximum 4000×4000 px, aspect ratio 0.75–1.33, and real image content (magic bytes verified). Client-side pre-validation gives immediate feedback; backend rejects invalid uploads with HTTP 400. `selfieRef` must match a valid storage path format.
+
 ### What PR 1–3b delivered
 
 Four coordinated changes were applied to bring the backend into compliance with the project's implementation prompt, a specification describing identity, authentication, notification, and voting requirements.
@@ -782,12 +788,18 @@ Documentation status means the documents have been written. It does not mean eve
 ## Deployment and Hosting
 
 ### Web (React + Vite)
+
+See [`frontend/apps/web/README.md`](frontend/apps/web/README.md) for full local setup, environment variables, and deployment instructions.
+
 - **Primary:** GitHub Pages. Push to `main` runs `.github/workflows/deploy-pages.yml`, which builds `frontend/apps/web` and deploys the `dist/` folder.
 - **Fallback:** Render free tier. Your `render.yaml` (repo root) defines the backend services; the web static build can be added as a Render static site if Pages is unavailable.
 - One-time: in GitHub repo Settings → Pages, set **Build and deployment → Source = GitHub Actions**.
 - Install page (QR code): `<pages-url>/install.html` — serves `frontend/apps/web/public/install.html`.
 
 ### Mobile (React Native)
+
+See [`frontend/apps/mobile/README.md`](frontend/apps/mobile/README.md) for full local setup, environment variables, EAS build instructions, and selfie requirements.
+
 - Cloud builds via **EAS Build** (`frontend/apps/mobile/eas.json`), works from Windows (no Xcode/Android Studio needed locally).
 - One-time: `cd frontend/apps/mobile && npx eas init` (links to your Expo account), then:
   - `npx eas build --platform android` → APK/AAB

@@ -116,6 +116,19 @@ export function LiveResultsPage() {
     );
   }
 
+  // Snapshot query errored (e.g. 500, network down): show a retryable error banner
+  if (snapshotQuery.isError) {
+    return (
+      <div className="max-w-4xl mx-auto p-6 space-y-4">
+        <div role="alert" className="p-4 rounded-md bg-danger-subtle text-danger border border-danger">
+          {normalizeApiError(snapshotQuery.error).message}
+        </div>
+        <Button onClick={() => snapshotQuery.refetch()}>Retry</Button>
+        <Disclaimer compact />
+      </div>
+    );
+  }
+
   const office = officesQuery.data?.find((o) => o.id === effectiveOfficeId);
   const snapshot = snapshotQuery.data;
 

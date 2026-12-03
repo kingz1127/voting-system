@@ -1,35 +1,129 @@
-# Batch 10: Super Admin "Elections" + force-close screen, and a fix for unreadable admin screens
-Apply after batches 1-9 and the backend patch. Copy `src/` over `mobile/src/` (overwrites). No new packages or permissions.
+# Nigerian Voting System — Mobile Client
 
-## 1. Fix: admin screens were unreadable since batch 1
-Batch 1 made the theme dark (light text), but `AdminStack` and `SuperAdminStack` still forced a WHITE screen background, so every admin and
-Super Admin screen showed pale text on white. Both navigators now use the dark background and header colours.
+React Native (Expo) mobile application for voter identity registration, ballot casting, vote receipts, live results, and admin dashboards. Built with EAS Build for iOS and Android.
 
-## 2. New: Super Admin > Elections
-- Lists every election (live, upcoming, closed, force-closed) with its dates and, for closed ones, how and when it closed and why.
-- "Close early..." (only on live/upcoming elections) opens the force-close sheet. The call is `POST /elections/{id}/force-close {reason}`.
-- Safeguards before the button unlocks, all three required:
-  1. a written reason, 10 to 500 characters (shown publicly),
-  2. typing the phrase `CLOSE <year>` (e.g. CLOSE 2027; a typo does not unlock),
-  3. holding the red button for 3 seconds (releasing early cancels). Screen-reader users get a yes/no confirmation instead.
-- The sheet states exactly what is permanently deleted (votes and "has voted" marks, the hash-chained tally, live results, candidates and
-  their photos) and what is kept (the election record with the reason and closer, and a permanent audit log).
-- After success it explains the wipe runs in the background (usually seconds) and refreshes the list.
+## Screens
 
-## Files
-navigation/{AdminStack,SuperAdminStack}.tsx, screens/superadmin/{SuperAdminDashboardScreen,ElectionsScreen,ForceCloseSheet}.tsx,
-components/HoldToConfirmButton.tsx, api/electionAdminApi.ts, utils/forceClose.ts
+| Screen | Status | Notes |
+|--------|--------|-------|
+| Login | ✅ | Voter ID + password; admin login via long-press on "Welcome" |
+| Forgot Password | ❌ | Web-side verification page exists at `/auth/verify-otp`; mobile deferred |
+| Identity Registration (selfie) | ⚠️ | Blocked on backend selfie upload endpoint |
+| Email Verification | ✅ | Mobile-side rendering; web page at `/auth/verify-otp` |
+| Voter Registration | ⚠️ | Blocked on same selfie-upload gap |
+| Ballot | ✅ | Ballot selection and vote casting |
+| Vote Confirmation | ✅ | Review and confirm vote before casting |
+| Vote Receipt | ✅ | Ballot token receipt after successful vote |
+| Live Results | ✅ | Real-time results via REST polling + STOMP-over-SockJS |
+| Profile | ❌ | Deferred to Phase 5 |
+| Device Settings | ❌ | Deferred to Phase 5 |
+| Admin Dashboard | ✅ | Role-scoped admin dashboard |
+| Candidate Registration | ✅ | Photo upload not available (backend blocker) |
+| Verification Queue | ⚠️ | Web-only on mobile; candidate review available |
+| Super Admin Dashboard | ✅ | Full aggregate dashboard |
+| Election Setup | ❌ | Web-only via Super Admin dashboard |
+| Force-Close Election | ❌ | Deferred |
+| Admin Assignment | ⚠️ | Read-only on mobile; create/edit is web-only |
+| Audit Log Viewer | ❌ | Deferred |
 
-## Password re-entry (done): the server now requires it too
-The sheet asks for the Super Admin's PASSWORD. Closing is two calls:
-1. `POST /auth/step-up {password, action, resourceId}` -> auth-service checks the password and returns a 2-minute token valid only for
-   THIS election and THIS user. After 5 wrong passwords in 15 minutes it answers 429.
-2. `POST /elections/{id}/force-close` with header `X-Step-Up-Token`. election-service rejects (403) a missing, expired, forged, or
-   someone-else's / another-election's token. The password never reaches election-service.
-The sheet clears the password as soon as it is used. All FOUR safeguards must be satisfied: reason, typed phrase, password, 3-second hold.
-Backend switch: off by default; see backend-patch/README.md "Part 4" to turn it on (needs the same STEPUP_SECRET in auth and election).
-A second-approver workflow was not built; say if you want it.
+See `frontend/docs/frontend-completion-report.md` for the full screen-by-screen status.
 
-## Not restyled
-The other admin screens (candidate list/registration, assignments, admin dashboard) keep their old layout; they are now readable on the dark
-theme but not redesigned. Creating an election is still API-only: this batch adds viewing and closing, not creating.
+## Live Results
+
+The live results screen shows aggregate candidate counts for the selected election cycle and office:
+
+- **REST polling:** `GET /live-results/{cycleId}/{officeId}/snapshot` as fallback
+- **WebSocket push:** STOMP-over-SockJS to the tally-service WS endpoint
+- **Auto-reconnect:** Exponential backoff with jitter, capped at 30 seconds
+- **Socket give-up:** Falls back to polling after 12 seconds if WebSocket unavailable
+
+## Selfie / Face Photo
+
+Selfie capture during voter registration requires:
+
+- **Format:** JPEG or PNG only
+- **Size:** Under 2 MB
+- **Dimensions:** Minimum 300×300 pixels, maximum 4000×4000 pixels
+- **Aspect ratio:** Between 0.75 and 1.33 (roughly square or portrait)
+
+Client-side validation runs before upload to give immediate feedback. The backend also validates file type (magic bytes), dimensions, and aspect ratio, returning HTTP 400 with a descriptive message on failure.
+
+**Note:** Selfie upload to identity-service is currently blocked — the backend has no `POST /identity/selfies` presigned URL endpoint. See `frontend/docs/frontend-completion-report.md` for details.
+
+## Prerequisites
+
+- Node 20 LTS
+- For iOS: Xcode 15 + CocoaPods
+- For Android: Android Studio + SDK 34
+- Backend gateway running (see `docs/local-development.md`)
+- Expo account for EAS builds
+
+## Install
+
+```bash
+cd frontend/apps/mobile
+npm install
+```
+
+## Develop
+
+```bash
+# Start Metro bundler
+npm start
+
+# Run on Android
+npm run android
+
+# Run on iOS
+npm run ios
+
+# Type-check
+npm run typecheck
+
+# Run tests
+npm test
+
+# Lint
+npm run lint
+```
+
+## Build (EAS)
+
+One-time setup:
+
+```bash
+npx eas init   # Links to your Expo account
+```
+
+Then build:
+
+```bash
+npx eas build --platform android   # Produces APK/AAB
+npx eas build --platform ios       # Produces IPA (Apple Developer account needed for store builds)
+```
+
+After the first build, update the download URLs in `frontend/apps/web/public/install.html` so the QR codes point to your real APK/TestFlight links.
+
+## Environment
+
+Copy `.env.example` to `.env` and fill in values for the API base URL and WebSocket base URL.
+
+## Tech Stack
+
+- React Native 0.74.5 + Expo 51
+- TypeScript 5.3
+- React Navigation 6 + Redux Toolkit 2.2
+- TanStack Query 5.59 + Axios 1.7.7
+- @stomp/stompjs 7 + sockjs-client (STOMP WebSocket)
+- expo-camera (selfie capture)
+- react-native-keychain (secure token storage)
+- react-native-geolocation-service (jurisdiction checks)
+- react-native-html-to-pdf (vote receipts)
+- Jest 29 + React Native Testing Library (unit tests)
+
+## Related Docs
+
+- `frontend/docs/frontend-guide.md` — Local setup, coding conventions, backend contract
+- `frontend/docs/frontend-completion-report.md` — Screen-by-screen implementation status
+- `docs/api-reference.md` — Backend REST + WebSocket contract
+- `docs/local-development.md` — Backend local runtime setup

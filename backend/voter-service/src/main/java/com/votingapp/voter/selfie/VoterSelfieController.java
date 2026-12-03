@@ -50,6 +50,10 @@ public class VoterSelfieController {
         if (type == null) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only JPEG or PNG allowed");
         }
+        String dimError = SelfieImages.validateDimensions(bytes);
+        if (dimError != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, dimError);
+        }
         String oldPath = voter.getSelfiePath();
         String newPath = storage.store(id, bytes, type);
         if (oldPath != null && !oldPath.equals(newPath)) storage.delete(oldPath);
