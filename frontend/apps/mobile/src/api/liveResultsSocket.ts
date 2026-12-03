@@ -131,7 +131,7 @@ export function connectLiveResults(
             onUpdate(update);
           }
         } catch {
-          if (import.meta.env.DEV) {
+          if ((globalThis as { __DEV__?: boolean }).__DEV__) {
             // eslint-disable-next-line no-console
             console.warn('[liveResultsSocket] Unparseable message:', frame.body);
           }
