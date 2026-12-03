@@ -5,6 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { normalizeApiError } from '../../api/client';
 import { registrationApi } from '../../api/registrationApi';
 import { registrationStore, type PendingRegistration } from '../../services/secureStorage';
+import { SELFIE_UPLOAD_MARKER } from '../../utils/selfie';
 import type { NigerianState } from '../../constants/nigeria';
 import { AuthScaffold, GlassCard, Notice } from '../../components/AuthScaffold';
 import { ActionButton } from '../../components/ActionButton';
@@ -89,10 +90,9 @@ export function VoterRegisterScreen({ navigation }: Props) {
         registeredState: p.registeredState as NigerianState,
         registeredLga: p.registeredLga,
         registeredWard: p.registeredWard,
-        selfieRef: p.selfieRef,
         email: p.email,
         dateOfBirth: p.dateOfBirth,
-      });
+      }, p.selfieRef); // p.selfieRef holds the LOCAL photo file URI; it is uploaded, never sent as text
     } catch (err) {
       if (normalizeApiError(err).status !== 409) throw err;
     }
@@ -129,7 +129,7 @@ export function VoterRegisterScreen({ navigation }: Props) {
         lgaOfOrigin: form.lgaOfOrigin.trim(),
         stateOfResidence: state,
         email: form.email.trim().toLowerCase(),
-        selfieRef: form.selfieRef,
+        selfieRef: SELFIE_UPLOAD_MARKER, // never send the device file path to the server
         password: form.password,
       });
       p = {

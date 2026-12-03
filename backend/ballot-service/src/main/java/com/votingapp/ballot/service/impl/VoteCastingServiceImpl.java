@@ -96,6 +96,15 @@ public class VoteCastingServiceImpl implements VoteCastingService {
                     "You have already voted for this office");
         }
 
+        // 4b. The chosen candidate must be an APPROVED candidate of THIS office
+        //     (getCandidatesByOffice already drops non-approved ones). Without this a
+        //     modified client could submit any UUID and have it counted.
+        boolean candidateOnBallot = electionClient.getCandidatesByOffice(officeId).stream()
+                .anyMatch(c -> c.id().equals(candidateId));
+        if (!candidateOnBallot) {
+            throw new IllegalArgumentException("Candidate is not on the ballot for this office");
+        }
+
         // 5. Generate ballot_token
         UUID ballotToken = UUID.randomUUID();
         Instant now = Instant.now(clock);

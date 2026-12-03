@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { VoterProfileResponse, VerificationStatus } from '../../../api/types.registration';
 import { ActionButton } from '../../../components/ActionButton';
@@ -7,6 +7,7 @@ import { Icon } from '../../../components/Icon';
 import { stateLabel } from '../../../constants/nigeria';
 import { colors } from '../../../theme';
 import { formatDate, initials, titleCase } from '../../../utils/format';
+import { useSelfieDataUri } from '../../../hooks/useSelfie';
 
 const STATUS: Record<VerificationStatus, { label: string; fg: string; bg: string; icon: string }> = {
   APPROVED: { label: 'VERIFIED', fg: colors.primary, bg: colors.successSubtle, icon: 'verified' },
@@ -39,6 +40,7 @@ export function VoterCard({ profile }: { profile: VoterProfileResponse }) {
   const [open, setOpen] = useState(false);
   const st = STATUS[profile.verificationStatus];
   const vin = profile.voterId ?? 'Pending approval';
+  const photo = useSelfieDataUri(profile.id, profile.hasSelfie);
 
   return (
     <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surfaceHigh }}>
@@ -64,8 +66,12 @@ export function VoterCard({ profile }: { profile: VoterProfileResponse }) {
         </View>
 
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <View style={{ width: 76, height: 92, borderRadius: 10, backgroundColor: colors.surfaceHighest, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: colors.primary, fontSize: 28, fontWeight: '800' }}>{initials(profile.fullName)}</Text>
+          <View style={{ width: 76, height: 92, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.surfaceHighest, alignItems: 'center', justifyContent: 'center' }}>
+            {photo ? (
+              <Image source={{ uri: photo }} style={{ width: 76, height: 92 }} accessibilityLabel="Your photo" />
+            ) : (
+              <Text style={{ color: colors.primary, fontSize: 28, fontWeight: '800' }}>{initials(profile.fullName)}</Text>
+            )}
           </View>
           <View style={{ flex: 1, gap: 8, minWidth: 0 }}>
             <View>

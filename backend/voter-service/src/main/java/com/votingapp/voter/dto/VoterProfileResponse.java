@@ -25,5 +25,6 @@ public record VoterProfileResponse(
         String duplicateReason,
         Instant verifiedAt,
         String rejectionReason,
-        Instant createdAt
+        Instant createdAt,
+        boolean hasSelfie   // NEW: true when a photo is stored. Never expose the storage path.
 ) {}

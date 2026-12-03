@@ -135,11 +135,35 @@ class VoteCastingServiceTest {
                 () -> service.castVote(voterId, cycleId, officeId, candidateId, null));
     }
 
+    private void candidateIsOnBallot() {
+        when(electionClient.getCandidatesByOffice(officeId)).thenReturn(List.of(
+                new ElectionServiceClient.CandidateSnapshot(candidateId, "Candidate", null, "APPROVED")));
+    }
+
+    @Test
+    void castRejectsCandidateNotOnBallot() {
+        when(voterClient.getMyProfile(voterId)).thenReturn(approvedVoter());
+        when(electionClient.getOfficesByElectionCycle(cycleId))
+                .thenReturn(List.of(governorOffice()));
+        when(statusRepo.findByVoterIdAndElectionCycleIdAndOfficeId(voterId, cycleId, officeId))
+                .thenReturn(Optional.empty());
+        // The office has an approved candidate, but not the one submitted.
+        when(electionClient.getCandidatesByOffice(officeId)).thenReturn(List.of(
+                new ElectionServiceClient.CandidateSnapshot(UUID.randomUUID(), "Other", null, "APPROVED")));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.castVote(voterId, cycleId, officeId, candidateId, null));
+
+        verify(voteRepo, never()).save(any(Vote.class));
+        verify(statusRepo, never()).saveAndFlush(any(VoterBallotStatus.class));
+    }
+
     @Test
     void castSucceedsWhenEligible() {
         when(voterClient.getMyProfile(voterId)).thenReturn(approvedVoter());
         when(electionClient.getOfficesByElectionCycle(cycleId))
                 .thenReturn(List.of(governorOffice()));
+        candidateIsOnBallot();
         when(statusRepo.findByVoterIdAndElectionCycleIdAndOfficeId(voterId, cycleId, officeId))
                 .thenReturn(Optional.empty());
         when(encryption.encrypt(candidateId)).thenReturn("encrypted-blob");

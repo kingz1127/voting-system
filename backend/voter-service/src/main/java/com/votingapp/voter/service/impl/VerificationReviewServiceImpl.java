@@ -6,6 +6,7 @@ import com.votingapp.voter.config.IdentityServiceProperties;
 import com.votingapp.voter.entity.VoterProfile;
 import com.votingapp.voter.enums.VerificationStatus;
 import com.votingapp.voter.repository.VoterProfileRepository;
+import com.votingapp.voter.selfie.SelfieStorageService;
 import com.votingapp.voter.service.VerificationReviewService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,18 +36,21 @@ public class VerificationReviewServiceImpl implements VerificationReviewService 
     private final Clock clock;
     private final WebClient webClient;
     private final IdentityServiceProperties identityProps;
+    private final SelfieStorageService selfieStorage;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public VerificationReviewServiceImpl(VoterProfileRepository repository,
                                          KafkaTemplate<String, Object> kafkaTemplate,
                                          Clock clock,
                                          WebClient.Builder webClientBuilder,
-                                         IdentityServiceProperties identityProps) {
+                                         IdentityServiceProperties identityProps,
+                                         SelfieStorageService selfieStorage) {
         this.repository = repository;
         this.kafkaTemplate = kafkaTemplate;
         this.clock = clock;
         this.webClient = webClientBuilder.build();
         this.identityProps = identityProps;
+        this.selfieStorage = selfieStorage;
     }
 
     @Override
@@ -91,6 +95,16 @@ public class VerificationReviewServiceImpl implements VerificationReviewService 
         VoterProfile profile = load(profileId);
         Instant now = Instant.now(clock);
         profile.reject(adminId, reason, now);
+        // Biometric data is deleted when an application is rejected. If storage is down the
+        // rejection still goes through and the path is kept so the delete can be retried.
+        if (profile.getSelfiePath() != null) {
+            try {
+                selfieStorage.delete(profile.getSelfiePath());
+                profile.setSelfiePath(null);
+            } catch (RuntimeException e) {
+                log.warn("Could not delete selfie for rejected profileId={}: {}", profileId, e.getMessage());
+            }
+        }
         VoterProfile saved = repository.saveAndFlush(profile);
         log.info("Voter rejected: id={} adminId={} reason={}", profileId, adminId, reason);
         return saved;

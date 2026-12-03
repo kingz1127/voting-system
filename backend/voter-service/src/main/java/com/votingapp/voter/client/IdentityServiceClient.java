@@ -23,6 +23,9 @@
 //     *         internal error to the voter.
 //     */
 //    VerificationResult verify(String appIdentityNumber, String fullName, String selfieRef);
+
+    /** Login account id for an App Identity Number, or empty if the number is unknown. */
+    java.util.Optional<java.util.UUID> findUserIdByAppIdentityNumber(String appIdentityNumber);
 //
 //    /**
 //     * The endpoint's response, mapped to a record the caller can act on.

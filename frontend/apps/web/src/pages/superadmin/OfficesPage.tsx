@@ -20,6 +20,17 @@ const OFFICE_TO_LEVEL: Record<string, string> = {
   COUNCILLOR: 'WARD',
 };
 
+// The ballot service matches these values exactly (case-insensitive), so the
+// form must produce them in this format. PRESIDENT is always "NG".
+const JURISDICTION_HINT: Record<string, string> = {
+  PRESIDENT: 'Fixed: NG',
+  GOVERNOR: 'NG/LAGOS',
+  SENATOR: 'Lagos West',
+  HOUSE_OF_REPS: 'Ikeja',
+  CHAIRMAN: 'NG/LAGOS/Ikeja',
+  COUNCILLOR: 'NG/LAGOS/Ikeja/Ward 2',
+};
+
 export function OfficesPage() {
   const reduce = useReducedMotion();
   const qc = useQueryClient();
@@ -28,6 +39,7 @@ export function OfficesPage() {
   const [officeType, setOfficeType] = useState<keyof typeof OFFICE_TO_LEVEL>('PRESIDENT');
   const [jurisdictionValue, setJurisdictionValue] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const effectiveValue = officeType === 'PRESIDENT' ? 'NG' : jurisdictionValue.trim();
 
   const cyclesQuery = useQuery({
     queryKey: ['super', 'elections'],
@@ -48,7 +60,7 @@ export function OfficesPage() {
         electionCycleId: selectedCycleId,
         type: officeType as any,
         jurisdictionLevel: OFFICE_TO_LEVEL[officeType] as never,
-        jurisdictionValue: jurisdictionValue.trim(),
+        jurisdictionValue: effectiveValue,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['super', 'offices', selectedCycleId] });
@@ -62,7 +74,7 @@ export function OfficesPage() {
   function onCreate(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
-    if (!jurisdictionValue.trim()) {
+    if (!effectiveValue) {
       setFormError('Jurisdiction value is required.');
       return;
     }
@@ -122,11 +134,11 @@ export function OfficesPage() {
             </p>
             <TextInput
               label="Jurisdiction value"
-              value={jurisdictionValue}
+              value={officeType === 'PRESIDENT' ? 'NG' : jurisdictionValue}
               onChange={(e) => setJurisdictionValue(e.target.value)}
-              hint='e.g. LAGOS, NG, "Ikeja Ward 5"'
-              disabled={createMutation.isPending}
-              required
+              hint={`Format for ${officeType}: ${JURISDICTION_HINT[officeType]}`}
+              disabled={createMutation.isPending || officeType === 'PRESIDENT'}
+              required={officeType !== 'PRESIDENT'}
             />
             {formError && <Alert>{formError}</Alert>}
             <div><Button type="submit" loading={createMutation.isPending}>Create</Button></div>

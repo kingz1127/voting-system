@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 @Component
 public class IdentityServiceClientImpl implements IdentityServiceClient {
@@ -23,6 +25,38 @@ public class IdentityServiceClientImpl implements IdentityServiceClient {
                 .baseUrl(properties.baseUrl())
                 .build();
         this.properties = properties;
+    }
+
+    @Override
+    public Optional<UUID> findUserIdByAppIdentityNumber(String appIdentityNumber) {
+        if (properties.serviceToken() == null || properties.serviceToken().isBlank()) {
+            throw new IdentityServiceUnavailableException(
+                    "identity-service token not configured (set IDENTITY_SERVICE_TOKEN)", null);
+        }
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> response = webClient.get()
+                    .uri(uri -> uri.path("/internal/user-id")
+                            .queryParam("appIdentityNumber", appIdentityNumber)
+                            .build())
+                    .header("X-Service-Token", properties.serviceToken())
+                    // 404 = unknown identity number: not an error, just "no account".
+                    .onStatus(status -> status.value() == 404, rsp -> reactor.core.publisher.Mono.empty())
+                    .onStatus(HttpStatusCode::isError, rsp ->
+                            rsp.bodyToMono(String.class)
+                                    .map(b -> new IdentityServiceUnavailableException(
+                                            "identity-service returned " + rsp.statusCode() + ": " + b, null)))
+                    .bodyToMono(Map.class)
+                    .block(properties.timeout());
+            if (response == null || response.get("userId") == null) {
+                return Optional.empty();
+            }
+            return Optional.of(UUID.fromString(response.get("userId").toString()));
+        } catch (IdentityServiceUnavailableException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new IdentityServiceUnavailableException("identity-service lookup failed: " + e.getMessage(), e);
+        }
     }
 
     @Override

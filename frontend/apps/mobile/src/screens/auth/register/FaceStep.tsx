@@ -55,8 +55,9 @@ export function FaceStep({
       }
       setPreviewUri(photo.uri);
       setCameraOpen(false);
-      // Keep selfieRef within backend VARCHAR(500)
-      update({ selfieRef: `capture://mobile-frontcam/${Date.now()}.jpg` });
+      // Local file URI of the photo. It is uploaded with the application on submit;
+      // it is never sent to the server as text.
+      update({ selfieRef: photo.uri });
     } catch {
       setCamError('Camera capture failed. Please try again.');
     } finally {
@@ -129,6 +130,11 @@ export function FaceStep({
           </>
         )}
       </View>
+
+      <Notice icon="lock">
+        Your face photo is sensitive personal data. It is stored privately, shown only to you and the
+        reviewers checking your application, and deleted if your application is rejected.
+      </Notice>
 
       {!!camError && <Notice icon="info" tone="danger">{camError}</Notice>}
       {!!errors.selfieRef && !verified && !cameraOpen && <Notice icon="info" tone="danger">{errors.selfieRef}</Notice>}

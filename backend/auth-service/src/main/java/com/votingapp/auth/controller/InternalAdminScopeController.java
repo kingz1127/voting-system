@@ -76,6 +76,25 @@ public class InternalAdminScopeController {
         });
     }
 
+    /**
+     * Resolves the login account id for an App Identity Number. Used by voter-service so
+     * a voter profile is bound to the right account on the server, never to an id the
+     * client supplies. Requires X-Service-Token; not routed through the gateway.
+     */
+    @GetMapping(path = "/user-id")
+    public java.util.Map<String, UUID> userIdByAppIdentityNumber(
+            @RequestParam String appIdentityNumber,
+            HttpServletRequest request) {
+
+        if (!tokenValidator.isValid(request)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or missing service token");
+        }
+
+        var user = users.findByAppIdentityNumber(appIdentityNumber.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown identity number"));
+        return java.util.Map.of("userId", user.getId());
+    }
+
     @GetMapping(path = "/has-scope")
     @Operation(
             summary = "Check if an admin has a specific scope assignment (internal)",

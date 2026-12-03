@@ -13,7 +13,7 @@ public record VoterRegistrationRequest(
         @NotNull NigerianState registeredState,
         @NotBlank String registeredLga,
         @NotBlank String registeredWard,
-        @NotBlank String selfieRef,
+        String selfieRef,   // ignored: the photo now arrives as the "selfie" file part
         @Email String email,
         String dateOfBirth
 ) {}

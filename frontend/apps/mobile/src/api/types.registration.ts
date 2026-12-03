@@ -46,7 +46,6 @@ export interface VoterRegistrationRequest {
   registeredState: NigerianState;
   registeredLga: string;
   registeredWard: string;
-  selfieRef: string;
   email?: string;
   dateOfBirth?: string;
 }
@@ -71,4 +70,6 @@ export interface VoterProfileResponse {
   verifiedAt: string | null;
   rejectionReason: string | null;
   createdAt: string;
+  /** True when a face photo is stored. Fetch it from GET /voters/{id}/selfie. */
+  hasSelfie: boolean;
 }

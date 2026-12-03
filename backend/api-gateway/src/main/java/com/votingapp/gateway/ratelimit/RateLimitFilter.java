@@ -42,7 +42,8 @@ public class RateLimitFilter implements GlobalFilter, Ordered {
     private static final List<String> LOGIN_PATHS = List.of(
             "/auth/login",
             "/auth/otp/verify",
-            "/identity/register"
+            "/identity/register",
+            "/voters/register"
     );
 
     private final ReactiveStringRedisTemplate redis;

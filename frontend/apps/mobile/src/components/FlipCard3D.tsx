@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -10,15 +10,22 @@ import { colors, radius, spacing } from '../theme';
 
 interface VoterDetails {
   fullName: string;
-  voterId: string;
+  voterId: string | null;
   appIdentityNumber: string;
   registeredState: string;
   registeredLga: string;
   registeredWard: string;
-  pollingUnitAddress?: string;
-  delimitationCode?: string;
+  senatorialDistrict?: string | null;
+  federalConstituency?: string | null;
+  status: 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED';
+  /** data: URI of the voter's face photo (optional) */
+  photoUri?: string;
 }
 
+/**
+ * DEMO voter card. Not an official document and not affiliated with INEC.
+ * Only real profile data is shown; nothing is invented.
+ */
 export function FlipCard3D({ details }: { details: VoterDetails }) {
   const [flipped, setFlipped] = useState(false);
   const rotation = useSharedValue(0);
@@ -44,9 +51,18 @@ export function FlipCard3D({ details }: { details: VoterDetails }) {
     };
   });
 
+  const approved = details.status === 'APPROVED';
+  const badgeText =
+    details.status === 'APPROVED' ? '✓ APPROVED (DEMO)' : details.status === 'REJECTED' ? 'REJECTED' : 'UNDER REVIEW';
+
   return (
-    <Pressable onPress={toggleFlip} style={styles.cardContainer}>
-      {/* Front Face: Official Digital PVC Card */}
+    <Pressable
+      onPress={toggleFlip}
+      style={styles.cardContainer}
+      accessibilityRole="button"
+      accessibilityLabel="Demo voter card. Tap to flip."
+    >
+      {/* Front */}
       <Animated.View style={[styles.card, styles.frontCard, frontStyle]}>
         <View style={styles.header}>
           <View style={styles.flag}>
@@ -55,29 +71,33 @@ export function FlipCard3D({ details }: { details: VoterDetails }) {
             <View style={[styles.flagStrip, { backgroundColor: '#008751' }]} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>INDEPENDENT NATIONAL ELECTORAL COMMISSION</Text>
-            <Text style={styles.headerSub}>PERMANENT VOTER'S CARD (DIGITAL PVC 2.0)</Text>
+            <Text style={styles.headerTitle}>NIGERIAN POLITICAL VOTING SYSTEM</Text>
+            <Text style={styles.headerSub}>DEMO VOTER CARD · NOT AN OFFICIAL DOCUMENT</Text>
           </View>
           <Text style={{ fontSize: 10, color: '#A7F3D0', fontWeight: '700' }}>TAP TO FLIP ↻</Text>
         </View>
 
         <View style={styles.body}>
           <View style={styles.photoCol}>
-            <View style={styles.avatar}>
-              <Text style={{ fontSize: 34 }}>👤</Text>
-            </View>
+            {details.photoUri ? (
+              <Image source={{ uri: details.photoUri }} style={styles.avatarImg} accessibilityLabel="Voter photo" />
+            ) : (
+              <View style={styles.avatar}>
+                <Text style={{ fontSize: 34 }}>👤</Text>
+              </View>
+            )}
             <View style={styles.chip}>
-              <Text style={styles.chipText}>[ 3D CHIP ]</Text>
+              <Text style={styles.chipText}>DEMO</Text>
             </View>
-            <View style={styles.verifiedBadge}>
-              <Text style={styles.verifiedText}>✓ ACCREDITED</Text>
+            <View style={[styles.verifiedBadge, !approved && { backgroundColor: '#FEF3C7' }]}>
+              <Text style={[styles.verifiedText, !approved && { color: '#B45309' }]}>{badgeText}</Text>
             </View>
           </View>
 
           <View style={styles.infoCol}>
             <View>
               <Text style={styles.label}>VOTER IDENTIFICATION NUMBER (VIN)</Text>
-              <Text style={styles.vin}>{details.voterId || 'PENDING ACCREDITATION'}</Text>
+              <Text style={styles.vin}>{details.voterId || 'PENDING APPROVAL'}</Text>
             </View>
             <View>
               <Text style={styles.label}>FULL NAME</Text>
@@ -101,41 +121,29 @@ export function FlipCard3D({ details }: { details: VoterDetails }) {
         </View>
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>CIVIC CRYPTOGRAPHIC DIGITAL LEDGER CERTIFIED</Text>
+          <Text style={styles.footerText}>NOT AFFILIATED WITH INEC</Text>
         </View>
       </Animated.View>
 
-      {/* Back Face: PU & BVAS Security */}
+      {/* Back */}
       <Animated.View style={[styles.card, styles.backCard, backStyle]}>
         <View style={styles.backHeader}>
-          <Text style={styles.backHeaderTitle}>ACCREDITED POLLING UNIT DELIMITATION</Text>
-          <Text style={styles.backHeaderSub}>PRESENT AT DESK FOR BVAS SCAN</Text>
+          <Text style={styles.backHeaderTitle}>REGISTRATION DETAILS (DEMO)</Text>
+          <Text style={styles.backHeaderSub}>FOR DEMONSTRATION PURPOSES ONLY</Text>
         </View>
 
         <View style={styles.backBody}>
           <View style={styles.puDetailBox}>
-            <Text style={styles.backLabel}>DESIGNATED POLLING UNIT (PU)</Text>
-            <Text style={styles.puValue}>
-              {details.pollingUnitAddress || 'PU 014: Government College Gate, Ikeja GRA'}
-            </Text>
-            <Text style={styles.backLabel}>DELIMITATION CODE</Text>
-            <Text style={styles.monoValue}>
-              {details.delimitationCode || '24-08-03-014 (LAGOS / IKEJA / WARD 3)'}
-            </Text>
+            <Text style={styles.backLabel}>SENATORIAL DISTRICT</Text>
+            <Text style={styles.puValue}>{details.senatorialDistrict || 'Not assigned'}</Text>
+            <Text style={styles.backLabel}>FEDERAL CONSTITUENCY</Text>
+            <Text style={styles.puValue}>{details.federalConstituency || 'Not assigned'}</Text>
           </View>
 
-          <View style={styles.qrArea}>
-            <View style={styles.qrPlaceholder}>
-              <Text style={{ fontSize: 24 }}>🏁</Text>
-              <Text style={{ fontSize: 9, fontWeight: '700', color: colors.textMuted, marginTop: 4 }}>
-                BVAS HASH PASS
-              </Text>
-            </View>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={styles.backSub}>• Strictly single-device bound.</Text>
-              <Text style={styles.backSub}>• Biometric seed signed on device.</Text>
-              <Text style={styles.backSub}>• Section 47 Electoral Act 2022 compliant.</Text>
-            </View>
+          <View style={{ gap: 4, marginTop: 4 }}>
+            <Text style={styles.backSub}>• Not issued by INEC and not an official identity document.</Text>
+            <Text style={styles.backSub}>• Cannot be used to vote or to identify you.</Text>
+            <Text style={styles.backSub}>• Your face photo is stored privately for this demo only.</Text>
           </View>
         </View>
 
@@ -148,19 +156,8 @@ export function FlipCard3D({ details }: { details: VoterDetails }) {
 }
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    height: 230,
-    width: '100%',
-    marginVertical: spacing[2],
-  },
-  card: {
-    position: 'absolute',
-    width: '100%',
-    height: '100%',
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    borderWidth: 1.5,
-  },
+  cardContainer: { height: 230, width: '100%', marginVertical: spacing[2] },
+  card: { position: 'absolute', width: '100%', height: '100%', borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1.5 },
   frontCard: { backgroundColor: '#FAFDFB', borderColor: '#008751' },
   backCard: { backgroundColor: '#151d1b', borderColor: colors.primary },
   header: { backgroundColor: '#008751', paddingHorizontal: spacing[3], paddingVertical: spacing[2], flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -171,8 +168,9 @@ const styles = StyleSheet.create({
   body: { flexDirection: 'row', padding: spacing[3], gap: spacing[3] },
   photoCol: { width: 75, alignItems: 'center', gap: 4 },
   avatar: { width: 68, height: 78, borderRadius: 6, backgroundColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center' },
-  chip: { backgroundColor: '#FEF3C7', paddingHorizontal: 4, paddingVertical: 2, borderRadius: 2, borderWidth: 1, borderColor: '#F59E0B' },
-  chipText: { fontSize: 8, fontWeight: '800', color: '#B45309' },
+  avatarImg: { width: 68, height: 78, borderRadius: 6, backgroundColor: '#E5E7EB' },
+  chip: { backgroundColor: '#E7F3EC', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 2, borderWidth: 1, borderColor: '#008751' },
+  chipText: { fontSize: 8, fontWeight: '800', color: '#065F46' },
   verifiedBadge: { backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill },
   verifiedText: { color: '#15803D', fontSize: 8, fontWeight: '800' },
   infoCol: { flex: 1, gap: 4 },
@@ -191,9 +189,6 @@ const styles = StyleSheet.create({
   puDetailBox: { gap: 2 },
   backLabel: { fontSize: 8, color: colors.textMuted, fontWeight: '700' },
   puValue: { fontSize: 12, color: colors.text, fontWeight: '700' },
-  monoValue: { fontSize: 10, color: colors.primary, fontFamily: 'monospace', fontWeight: '700' },
-  qrArea: { flexDirection: 'row', gap: spacing[3], alignItems: 'center', marginTop: 4 },
-  qrPlaceholder: { width: 68, height: 68, backgroundColor: '#0d1513', borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   backSub: { fontSize: 9, color: colors.textMuted },
   backFooter: { backgroundColor: colors.surface, paddingVertical: 4, alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border },
   backFooterText: { fontSize: 8, color: colors.textMuted, fontWeight: '700' },

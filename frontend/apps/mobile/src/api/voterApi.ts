@@ -5,6 +5,7 @@ import type {
   VoterProfile,
 } from '@nv/shared';
 import { api } from './client';
+import type { VoterProfileResponse } from './types.registration';
 
 export const voterApi = {
   async listPendingReview(
@@ -26,8 +27,8 @@ export const voterApi = {
     return data;
   },
 
-  async me(): Promise<VoterProfile> {
-    const { data } = await api.get<VoterProfile>('/voters/me');
+  async me(): Promise<VoterProfileResponse> {
+    const { data } = await api.get<VoterProfileResponse>('/voters/me');
     return data;
   },
 };

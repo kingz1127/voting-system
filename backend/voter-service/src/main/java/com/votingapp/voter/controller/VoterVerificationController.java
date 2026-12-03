@@ -127,7 +127,8 @@ public class VoterVerificationController {
                 p.getDuplicateReason(),
                 p.getVerifiedAt(),
                 p.getRejectionReason(),
-                p.getCreatedAt()
+                p.getCreatedAt(),
+                p.getSelfiePath() != null
         );
     }
 }

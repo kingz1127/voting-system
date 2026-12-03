@@ -1,6 +1,6 @@
 import { generatePDF } from 'react-native-html-to-pdf';
 import QRCode from 'qrcode';
-import type { VoterProfile } from '@nv/shared';
+import type { VoterProfileResponse } from '../api/types.registration';
 
 export interface VoterCardPdfResult {
   filePath: string;
@@ -8,10 +8,15 @@ export interface VoterCardPdfResult {
 }
 
 /**
- * Generates a 2-page PDF of the Digital PVC card (front + back).
- * Writes to the app cache directory (safe on both iOS and Android).
+ * Generates a 2-page DEMO voter card PDF (front + back).
+ * Not an official document. Not affiliated with INEC.
+ *
+ * @param photoDataUri optional `data:image/jpeg;base64,...` of the voter's face photo
  */
-export async function generateVoterCardPdf(p: VoterProfile): Promise<VoterCardPdfResult> {
+export async function generateVoterCardPdf(
+  p: VoterProfileResponse,
+  photoDataUri?: string,
+): Promise<VoterCardPdfResult> {
   const vin = p.voterId || 'PENDING';
   const ain = p.appIdentityNumber || '-';
   const fullName = (p.fullName || '-').toUpperCase();
@@ -19,10 +24,12 @@ export async function generateVoterCardPdf(p: VoterProfile): Promise<VoterCardPd
   const lga = p.registeredLga || '-';
   const ward = p.registeredWard || '-';
   const status = p.verificationStatus || 'PENDING';
-  const dob = (p as any).dateOfBirth ? formatDob((p as any).dateOfBirth) : '-';
+  const dob = p.dateOfBirth ? formatDob(p.dateOfBirth) : '-';
+  const senatorial = p.senatorialDistrict || '-';
+  const constituency = p.federalConstituency || '-';
 
-  // Real QR code of the VIN - scannable by a BVAS reader
-  const qrPayload = `INEC|VIN:${vin}|AIN:${ain}|NAME:${fullName}|STATE:${state}`;
+  // Demo card only: unsigned, so it must never be treated as proof of identity.
+  const qrPayload = `VOTENAIJA-DEMO|VIN:${vin}|AIN:${ain}`;
   const qrDataUri = await QRCode.toDataURL(qrPayload, {
     errorCorrectionLevel: 'M',
     margin: 1,
@@ -31,16 +38,18 @@ export async function generateVoterCardPdf(p: VoterProfile): Promise<VoterCardPd
   });
 
   const html = buildHtml({
-    vin, ain, fullName, state, lga, ward, status, dob, qrDataUri,
+    vin, ain, fullName, state, lga, ward, status, dob, senatorial, constituency,
+    qrDataUri,
+    photoDataUri: isSafeImageDataUri(photoDataUri) ? photoDataUri : undefined,
   });
 
-  const fileName = `INEC_VoterCard_${vin.replace(/[^A-Z0-9]/gi, '')}`;
+  const fileName = `VoteNaija_DemoCard_${vin.replace(/[^A-Z0-9]/gi, '')}`;
   const out = await generatePDF({
     html,
     fileName,
     base64: false,
-    width: 595,   // A4 width in points
-    height: 842,  // A4 height in points
+    width: 595,
+    height: 842,
   });
 
   if (!out.filePath) throw new Error('PDF generation failed');
@@ -57,10 +66,30 @@ function formatDob(raw: string): string {
   }
 }
 
+/** Escape anything user-controlled before it goes into the HTML template. */
+function esc(v: string): string {
+  return String(v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isSafeImageDataUri(v?: string): v is string {
+  return !!v && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v);
+}
+
 function buildHtml(d: {
   vin: string; ain: string; fullName: string; state: string;
-  lga: string; ward: string; status: string; dob: string; qrDataUri: string;
+  lga: string; ward: string; status: string; dob: string;
+  senatorial: string; constituency: string;
+  qrDataUri: string; photoDataUri?: string;
 }): string {
+  const avatar = d.photoDataUri
+    ? `<img class="avatar-img" src="${d.photoDataUri}" alt="Voter photo" />`
+    : `<div class="avatar">👤</div>`;
+
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -75,7 +104,6 @@ function buildHtml(d: {
 
   .card { background: #151D1B; border: 1.5pt solid #008751; border-radius: 16pt; overflow: hidden; }
 
-  /* Front */
   .header { background: #008751; padding: 12pt 16pt; display: flex; align-items: center; gap: 10pt; }
   .flag { width: 22pt; height: 28pt; display: flex; }
   .flag .s { flex: 1; }
@@ -89,6 +117,7 @@ function buildHtml(d: {
   .body { padding: 16pt; display: flex; gap: 16pt; }
   .photo { width: 92pt; display: flex; flex-direction: column; align-items: center; gap: 6pt; }
   .avatar { width: 82pt; height: 96pt; background: #232C29; border-radius: 6pt; display: flex; align-items: center; justify-content: center; font-size: 34pt; color: #879489; }
+  .avatar-img { width: 82pt; height: 96pt; object-fit: cover; border-radius: 6pt; border: 1pt solid #232C29; }
   .verified { background: rgba(78,222,163,0.15); color: #4EDEA3; border: 1pt solid #4EDEA3; padding: 2pt 6pt; border-radius: 6pt; font-size: 6pt; font-weight: 800; letter-spacing: 0.4pt; }
   .info { flex: 1; display: flex; flex-direction: column; gap: 8pt; }
   .label { font-size: 6pt; font-weight: 800; color: #879489; letter-spacing: 0.4pt; margin-bottom: 1pt; }
@@ -102,7 +131,6 @@ function buildHtml(d: {
   .footer .left { font-size: 6pt; color: #879489; letter-spacing: 0.4pt; }
   .footer .right { font-size: 6pt; color: #70DB9D; font-weight: 700; letter-spacing: 0.4pt; }
 
-  /* Back */
   .back-header { background: #232C29; padding: 12pt 16pt; border-bottom: 1pt solid rgba(255,255,255,0.08); }
   .back-header .top { color: #DCE4E1; font-size: 9pt; font-weight: 800; letter-spacing: 0.4pt; }
   .back-header .bot { color: #70DB9D; font-size: 7pt; font-weight: 700; margin-top: 2pt; }
@@ -121,7 +149,6 @@ function buildHtml(d: {
   .meta { flex: 1; padding: 8pt; background: #232C29; border-radius: 6pt; }
   .meta .l { font-size: 6pt; font-weight: 800; color: #879489; letter-spacing: 0.4pt; margin-bottom: 2pt; }
   .meta .v { font-size: 8pt; font-weight: 700; color: #DCE4E1; }
-  .meta .v.mono { font-family: 'Courier New', monospace; }
 
   .watermark { position: absolute; top: 320pt; left: 50%; transform: translateX(-50%) rotate(-20deg); font-size: 60pt; font-weight: 800; color: rgba(112,219,157,0.04); letter-spacing: 4pt; }
 </style>
@@ -130,7 +157,7 @@ function buildHtml(d: {
 
 <!-- PAGE 1 - FRONT -->
 <div class="page">
-  <div class="watermark">INEC</div>
+  <div class="watermark">DEMO</div>
   <div class="card">
     <div class="header">
       <div class="flag">
@@ -139,109 +166,98 @@ function buildHtml(d: {
         <div class="s g"></div>
       </div>
       <div class="titles">
-        <div class="top">INDEPENDENT NATIONAL ELECTORAL COMMISSION</div>
-        <div class="bot">PERMANENT VOTER'S CARD · DIGITAL PVC 2.0</div>
+        <div class="top">NIGERIAN POLITICAL VOTING SYSTEM</div>
+        <div class="bot">DEMO VOTER CARD · NOT AN OFFICIAL DOCUMENT</div>
       </div>
-      <div class="chip">BIOMETRIC SMART</div>
+      <div class="chip">DEMO</div>
     </div>
 
     <div class="body">
       <div class="photo">
-        <div class="avatar">👤</div>
-        <div class="verified">✓ ACCREDITED</div>
+        ${avatar}
+        <div class="verified">✓ APPROVED (DEMO)</div>
       </div>
       <div class="info">
         <div>
           <div class="label">VOTER IDENTIFICATION NUMBER (VIN)</div>
-          <div class="vin">${d.vin}</div>
+          <div class="vin">${esc(d.vin)}</div>
         </div>
         <div>
           <div class="label">FULL NAME</div>
-          <div class="value">${d.fullName}</div>
+          <div class="value">${esc(d.fullName)}</div>
         </div>
         <div class="row">
           <div class="col">
             <div class="label">STATE OF REGISTRATION</div>
-            <div class="value">${d.state}</div>
+            <div class="value">${esc(d.state)}</div>
           </div>
           <div class="col">
             <div class="label">LGA</div>
-            <div class="value">${d.lga}</div>
+            <div class="value">${esc(d.lga)}</div>
           </div>
         </div>
         <div class="row">
           <div class="col">
             <div class="label">ELECTORAL WARD</div>
-            <div class="value">${d.ward}</div>
+            <div class="value">${esc(d.ward)}</div>
           </div>
           <div class="col">
             <div class="label">DATE OF BIRTH</div>
-            <div class="value">${d.dob}</div>
+            <div class="value">${esc(d.dob)}</div>
           </div>
         </div>
         <div>
           <div class="label">APP IDENTITY NUMBER (AIN)</div>
-          <div class="value mono">${d.ain}</div>
+          <div class="value mono">${esc(d.ain)}</div>
         </div>
       </div>
     </div>
 
     <div class="footer">
-      <div class="left">STATUS: ${d.status} · SECTION 47 ELECTORAL ACT 2022</div>
-      <div class="right">INEC · SOVEREIGN DIGITAL LEDGER</div>
+      <div class="left">STATUS: ${esc(d.status)} · PERSONAL / PORTFOLIO PROJECT</div>
+      <div class="right">NOT AFFILIATED WITH INEC</div>
     </div>
   </div>
 </div>
 
 <!-- PAGE 2 - BACK -->
 <div class="page">
-  <div class="watermark">INEC</div>
+  <div class="watermark">DEMO</div>
   <div class="card">
     <div class="back-header">
-      <div class="top">ACCREDITED POLLING UNIT DELIMITATION</div>
-      <div class="bot">PRESENT AT DESK FOR BVAS SCAN · TAP CARD TO FLIP</div>
+      <div class="top">REGISTRATION DETAILS (DEMO)</div>
+      <div class="bot">FOR DEMONSTRATION PURPOSES ONLY</div>
     </div>
 
     <div class="back-body">
       <div class="qr-section">
-        <img src="${d.qrDataUri}" alt="VIN QR" />
+        <img src="${d.qrDataUri}" alt="Demo QR" />
         <div class="qr-copy">
-          <div class="h">BVAS HASH PASS</div>
-          <div class="p">Scan this QR at the polling unit for instant accreditation. Encodes VIN + AIN + registered state in a single signed payload.</div>
-        </div>
-      </div>
-
-      <div class="meta-grid">
-        <div class="meta">
-          <div class="l">POLLING UNIT</div>
-          <div class="v">PU 014 · Government College Gate</div>
-        </div>
-        <div class="meta">
-          <div class="l">DELIMITATION CODE</div>
-          <div class="v mono">24-08-03-014</div>
+          <div class="h">DEMO QR CODE</div>
+          <div class="p">Contains the demo VIN and AIN only. It is unsigned, cannot be verified, and is not used for accreditation at any polling unit.</div>
         </div>
       </div>
 
       <div class="meta-grid">
         <div class="meta">
           <div class="l">SENATORIAL DISTRICT</div>
-          <div class="v">LAGOS CENTRAL</div>
+          <div class="v">${esc(d.senatorial.toUpperCase())}</div>
         </div>
         <div class="meta">
           <div class="l">FEDERAL CONSTITUENCY</div>
-          <div class="v">IKEJA FED. CONST.</div>
+          <div class="v">${esc(d.constituency.toUpperCase())}</div>
         </div>
       </div>
 
       <div class="notice">
-        <div class="h">CONSTITUTIONAL SAFEGUARDS</div>
-        <div class="p">Strictly single-device bound. Biometric seed signed on device hardware keystore. Voting is by secret ballot - this card does not reveal your candidate selections.</div>
+        <div class="h">ABOUT THIS CARD</div>
+        <div class="p">This is a demonstration card from a personal/portfolio project. It is not issued by INEC, is not an official identity document, and cannot be used to vote or to identify you. Your face photo is used only for this demo's verification step. Voting is by secret ballot - this card does not reveal your candidate selections.</div>
       </div>
     </div>
 
     <div class="footer">
-      <div class="left">ISSUED BY INEC · ${new Date().toLocaleDateString()}</div>
-      <div class="right">VERIFY AT ${d.ain}</div>
+      <div class="left">DEMO CARD · NOT AN OFFICIAL INEC DOCUMENT · ${esc(new Date().toLocaleDateString())}</div>
+      <div class="right">AIN: ${esc(d.ain)}</div>
     </div>
   </div>
 </div>

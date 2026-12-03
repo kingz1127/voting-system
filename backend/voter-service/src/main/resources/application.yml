@@ -1,5 +1,3 @@
-
-
 # ============================================================
 # BASE CONFIG — profile-agnostic
 # ============================================================
@@ -16,6 +14,11 @@ spring:
       maximum-pool-size: 10
       minimum-idle: 2
       connection-timeout: 5000
+
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
 
   jpa:
     hibernate:
@@ -41,6 +44,14 @@ spring:
       acks: all
       properties:
         enable.idempotence: true
+
+# Face photo storage (private Supabase Storage bucket).
+# Defaults are empty so the service still starts locally without Supabase;
+# uploads will simply fail until real values are set.
+supabase:
+  url: ${SUPABASE_URL:}
+  service-key: ${SUPABASE_SERVICE_KEY:}
+  selfie-bucket: voter-selfies
 
 server:
   port: ${PORT:${VOTER_PORT:8086}}
@@ -117,12 +128,13 @@ spring:
   config:
     activate:
       on-profile: production
-      kafka:
-        security:
-          protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
-        properties:
-          sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
-          sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+
+  kafka:
+    security:
+      protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
+    properties:
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
 
   datasource:
     url: ${SUPABASE_DB_URL}
