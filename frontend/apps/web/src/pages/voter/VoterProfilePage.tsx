@@ -6,8 +6,6 @@ import { Disclaimer } from '../../components/Disclaimer';
 import { Button } from '../../components/Button';
 import { voterApi } from '../../api/voterApi';
 import { useSelfieDataUri } from '../../hooks/useSelfie';
-import { colors, radius, spacing, typography } from '../../theme';
-import { config } from '../../constants/config';
 import { buildVoterCardPrintHtml } from '../../utils/voterCardPrint';
 
 /**
@@ -29,10 +27,10 @@ export function VoterProfilePage() {
 
   const selfie = useSelfieDataUri(
     profileQuery.data?.id,
-    (profileQuery.data as any)?.hasSelfie,
+    (profileQuery.data as { hasSelfie?: boolean } | undefined)?.hasSelfie,
   );
 
-  const p = profileQuery.data;
+  const rawProfile = profileQuery.data;
 
   if (profileQuery.isPending) {
     return (
@@ -46,7 +44,7 @@ export function VoterProfilePage() {
     );
   }
 
-  if (profileQuery.isError || !p) {
+  if (profileQuery.isError || !rawProfile) {
     return (
       <main className="max-w-2xl mx-auto py-12 px-4">
         <div className="text-center">
@@ -69,6 +67,13 @@ export function VoterProfilePage() {
     );
   }
 
+  const p = rawProfile as typeof rawProfile & {
+    hasSelfie?: boolean;
+    dateOfBirth?: string;
+    senatorialDistrict?: string;
+    federalConstituency?: string;
+  };
+
   const vin = p.voterId ?? 'Pending approval';
   const ain = p.appIdentityNumber ?? '—';
   const fullName = (p.fullName ?? '—').toUpperCase();
@@ -76,7 +81,6 @@ export function VoterProfilePage() {
   const issuedAt = p.verifiedAt ? formatDateShort(p.verifiedAt) : 'Not yet';
   const status = (p.verificationStatus ?? 'PENDING_VERIFICATION').replace(/_/g, ' ');
 
-  // Build print data when needed
   const printData = {
     vin,
     ain,
@@ -94,7 +98,6 @@ export function VoterProfilePage() {
 
   const handlePrintCard = () => {
     setPrintBusy(true);
-    // Open a print-only window with the card HTML
     const printHtml = buildVoterCardPrintHtml(printData);
     const printWin = window.open('', '_blank', 'width=800,height=900');
     if (!printWin) {
@@ -104,7 +107,6 @@ export function VoterProfilePage() {
     }
     printWin.document.write(printHtml);
     printWin.document.close();
-    // Wait a moment for fonts/images to load, then print
     printWin.onload = () => {
       setTimeout(() => {
         printWin.print();
@@ -123,7 +125,6 @@ export function VoterProfilePage() {
         // Share cancelled or failed — silent
       });
     } else {
-      // Fallback: copy AIN to clipboard
       navigator.clipboard
         .writeText(ain)
         .then(() => {
@@ -161,9 +162,8 @@ export function VoterProfilePage() {
               <h2 className="text-lg font-bold text-text dark:text-white">Download Voter ID Card</h2>
               <Button
                 variant="danger"
-                size="sm"
                 onClick={() => setShowPrint(false)}
-                className="ml-2"
+                className="ml-2 text-xs px-3 py-1.5"
               >
                 Close
               </Button>
@@ -217,7 +217,7 @@ export function VoterProfilePage() {
                   <span className="text-4xl">👤</span>
                 )}
               </div>
-              {(p as any)?.hasSelfie && (
+              {p.hasSelfie && (
                 <div className="absolute bottom-0 right-0 bg-emerald-500 text-white rounded-full p-1.5 text-xs font-bold shadow-lg">
                   ✓ Photo on file
                 </div>
@@ -228,7 +228,7 @@ export function VoterProfilePage() {
                 <span className="text-xs font-bold text-primary dark:text-emerald-400 uppercase tracking-wider">
                   {status === 'APPROVED' ? 'VERIFIED' : status}
                 </span>
-                {(p as any)?.hasSelfie && (
+                {p.hasSelfie && (
                   <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-1 rounded-md font-semibold">PHOTO ON FILE</span>
                 )}
               </div>
@@ -267,16 +267,14 @@ export function VoterProfilePage() {
                 variant="primary"
                 loading={printBusy}
                 onClick={() => setShowPrint(true)}
-                fullWidth
-                sm:fullWidth={false}
+                className="w-full sm:w-auto"
               >
                 🖨️ Create Card PDF
               </Button>
               <Button
                 variant="secondary"
                 onClick={handleShareCard}
-                fullWidth
-                sm:fullWidth={false}
+                className="w-full sm:w-auto"
               >
                 📤 Share
               </Button>
