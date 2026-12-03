@@ -24,10 +24,12 @@ export interface VoterProfileRecord {
 export const voterAdminApi = {
   // Support: Real live pending queue
   listPendingVoters: async (page = 0, size = 100): Promise<VoterProfileRecord[]> => {
-    const res = await api.get<VoterProfileRecord[]>('/voters/pending-review', {
-      params: { page, size },
-    });
-    return res.data;
+    const res = await api.get<VoterProfileRecord[] | { content?: VoterProfileRecord[] }>(
+      '/voters/pending-review',
+      { params: { page, size } },
+    );
+    // The endpoint can answer with a page object or a bare array; accept both.
+    return Array.isArray(res.data) ? res.data : (res.data?.content ?? []);
   },
 
   // Support: Inspect single voter profile by UUID

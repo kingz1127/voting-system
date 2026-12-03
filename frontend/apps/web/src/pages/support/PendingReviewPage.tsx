@@ -5,7 +5,7 @@ import { voterApi } from '../../api/voterApi';
 import { normalizeApiError } from '../../api/client';
 import { Disclaimer } from '../../components/Disclaimer';
 import { useAuthStore } from '../../store/authStore';
-import type { AuthenticatedUser } from '@nv/shared';
+import type { AuthenticatedUser, PageResponse, PendingReviewItem } from '@nv/shared';
 
 const ALLOWED_ROLES: AuthenticatedUser['role'][] = ['ADMIN', 'SUPER_ADMIN'];
 
@@ -16,8 +16,17 @@ export function PendingReviewPage() {
   const [searchTerm, setSearchTerm] = useState('');
 
   const pendingQuery = useQuery({
-    queryKey: ['support', 'pending-voters'],
-    queryFn: () => voterApi.listPendingReview(0, 20),
+    // Distinct key: SupportDashboardPage caches a plain array under
+    // ['support', 'pending-voters']; sharing that exact key made the two pages
+    // overwrite each other with different data shapes.
+    queryKey: ['support', 'pending-voters', 'queue'],
+    queryFn: async (): Promise<PendingReviewItem[]> => {
+      // The endpoint can answer with a page object or a bare array; accept both.
+      const data: unknown = await voterApi.listPendingReview(0, 20);
+      return Array.isArray(data)
+        ? (data as PendingReviewItem[])
+        : ((data as PageResponse<PendingReviewItem> | undefined)?.content ?? []);
+    },
     staleTime: 5_000,
     refetchInterval: 15_000,
     enabled: isAllowed,
@@ -34,7 +43,7 @@ export function PendingReviewPage() {
     );
   }
 
-  const rows = pendingQuery.data?.content ?? [];
+  const rows = pendingQuery.data ?? [];
   const filtered = rows.filter((v) => {
     const term = searchTerm.toLowerCase();
     return (
