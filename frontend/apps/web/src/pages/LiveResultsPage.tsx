@@ -214,7 +214,7 @@ export function LiveResultsPage() {
       : snapshot?.entries ?? [];
 
   // Include approved candidates for this office with 0 votes when results are visible
-  const mergedChartData = useMemo(() => {
+  const mergedChartData: LiveResultsMessage[] = (() => {
     if (isForceClosed || !resultsVisible) return [];
     const byId = new Map<string, LiveResultsMessage>();
     for (const m of baseTallies) {
@@ -236,16 +236,7 @@ export function LiveResultsPage() {
       }
     }
     return Array.from(byId.values());
-  }, [
-    isForceClosed,
-    resultsVisible,
-    baseTallies,
-    effectiveCycleId,
-    effectiveOfficeId,
-    snapshot,
-    messages.length,
-    candidatesQuery.data,
-  ]);
+  })();
 
   const sortedChartData = [...mergedChartData].sort((a, b) => {
     if (b.newCount !== a.newCount) return b.newCount - a.newCount;
