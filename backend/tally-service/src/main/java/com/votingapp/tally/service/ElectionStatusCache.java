@@ -49,8 +49,8 @@ public class ElectionStatusCache {
             redis.opsForValue().set(key, closed ? "1" : "0", ttl);
             return closed;
         } catch (ElectionServiceClient.ElectionServiceUnavailableException e) {
-            log.warn("election-service unavailable for status check (cycle {}); " +
-                    "treating as NOT closed (fail-closed)", electionCycleId);
+            log.warn("election-service unavailable for status check (cycle {}): {} — " +
+                    "treating as NOT closed (fail-closed)", electionCycleId, e.getMessage());
             return false;
         }
     }
