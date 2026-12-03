@@ -42,23 +42,23 @@ services:
           name: votingapp-redis
           property: port
       - key: AUTH_SERVICE_URL
-        value: "https://auth-service.onrender.com"
+        value: "https://auth-service-xdfd.onrender.com"
       - key: ELECTION_SERVICE_URL
-        value: "https://election-service.onrender.com"
+        value: "https://election-service-xdfd.onrender.com"
       - key: VOTER_SERVICE_URL
-        value: "https://voter-service.onrender.com"
+        value: "https://voter-service-xdfd.onrender.com"
       - key: BALLOT_SERVICE_URL
-        value: "https://ballot-service.onrender.com"
+        value: "https://ballot-service-xdfd.onrender.com"
       - key: TALLY_SERVICE_URL
-        value: "https://tally-service.onrender.com"
+        value: "https://tally-service-xdfd.onrender.com"
       - key: LIVE_RESULTS_SERVICE_URL
-        value: "https://tally-service.onrender.com"
+        value: "https://tally-service-xdfd.onrender.com"
       - key: LIVE_RESULTS_WS_URL
-        value: "wss://tally-service.onrender.com"
+        value: "wss://tally-service-xdfd.onrender.com"
       - key: NOTIFICATION_SERVICE_URL
-        value: "https://notification-service.onrender.com"
+        value: "https://notification-service-xdfd.onrender.com"
       - key: AUDIT_SERVICE_URL
-        value: "https://notification-service.onrender.com"
+        value: "https://notification-service-xdfd.onrender.com"
 
   - type: web
     name: auth-service
@@ -118,9 +118,9 @@ services:
         value: "8084"
       - fromGroup: votingapp-shared
       - key: AUTH_SERVICE_URL
-        value: "https://auth-service.onrender.com"
+        value: "https://auth-service-xdfd.onrender.com"
       - key: GATEWAY_URL
-        value: "https://api-gateway.onrender.com"
+        value: "https://api-gateway-xdfd.onrender.com"
       - fromGroup: votingapp-kafka
       - fromGroup: votingapp-supabase
       - key: UPLOAD_DIR
@@ -147,9 +147,9 @@ services:
         value: "8086"
       - fromGroup: votingapp-shared
       - key: GATEWAY_URL
-        value: "https://api-gateway.onrender.com"
+        value: "https://api-gateway-xdfd.onrender.com"
       - key: IDENTITY_SERVICE_URL
-        value: "https://auth-service.onrender.com"
+        value: "https://auth-service-xdfd.onrender.com"
       - fromGroup: votingapp-kafka
       - fromGroup: votingapp-supabase
 
@@ -175,9 +175,9 @@ services:
       - fromGroup: votingapp-shared
       - fromGroup: votingapp-vote-crypto
       - key: VOTER_SERVICE_URL
-        value: "https://voter-service.onrender.com"
+        value: "https://voter-service-xdfd.onrender.com"
       - key: ELECTION_SERVICE_URL
-        value: "https://election-service.onrender.com"
+        value: "https://election-service-xdfd.onrender.com"
       - key: GEO_ENFORCEMENT
         value: "false"
       - key: GEO_REQUIRE_IP_DATABASE
@@ -209,7 +209,7 @@ services:
       - fromGroup: votingapp-shared
       - fromGroup: votingapp-vote-crypto
       - key: ELECTION_SERVICE_URL
-        value: "https://election-service.onrender.com"
+        value: "https://election-service-xdfd.onrender.com"
       - key: REDIS_HOST
         fromService:
           type: keyvalue
@@ -244,7 +244,7 @@ services:
         value: "8090"
       - fromGroup: votingapp-shared
       - key: GATEWAY_URL
-        value: "https://api-gateway.onrender.com"
+        value: "https://api-gateway-xdfd.onrender.com"
       - key: FRONTEND_BASE_URL
         sync: false
       - fromGroup: votingapp-kafka
