@@ -51,7 +51,7 @@ describe('VoterLoginScreen', () => {
     expect(authApi.login).not.toHaveBeenCalled();
   });
 
-  it('always sends voterId, never username', async () => {
+  it('always sends loginId', async () => {
     (authApi.login as jest.Mock).mockResolvedValueOnce({
       accessToken: fakeJwt({ sub: 'u1', role: 'VOTER', exp: Math.floor(Date.now() / 1000) + 600 }),
       refreshToken: 'r1',
@@ -66,7 +66,7 @@ describe('VoterLoginScreen', () => {
 
     await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(1));
     expect(authApi.login).toHaveBeenCalledWith({
-      voterId: 'VTR-2026-X1Y2Z3',
+      loginId: 'VTR-2026-X1Y2Z3',
       password: 'pw',
       deviceId: 'mobile-test-device',
     });

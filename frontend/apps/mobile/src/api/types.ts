@@ -5,12 +5,14 @@
 export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'VOTER';
 
 // POST /auth/login
-// The backend accepts one of three identifier keys: `loginId` (voter/email/AIN),
-// `voterId` (explicit voter flow), or `username` (admin flow). Never more than one.
-export type LoginRequest =
-  | { loginId: string; password: string; deviceId: string; forceLogout?: boolean }
-  | { voterId: string; password: string; deviceId: string; forceLogout?: boolean }
-  | { username: string; password: string; deviceId: string; forceLogout?: boolean };
+// The backend (LoginRequest record) reads ONLY `loginId`: AIN, voter ID, email
+// or admin username. Sending `voterId`/`username` fails validation with 400.
+export interface LoginRequest {
+  loginId: string;
+  password: string;
+  deviceId: string;
+  forceLogout?: boolean;
+}
 
 export interface LoginResponse {
   accessToken: string;

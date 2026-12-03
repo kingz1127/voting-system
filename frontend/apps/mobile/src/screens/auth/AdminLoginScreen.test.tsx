@@ -51,7 +51,7 @@ describe('AdminLoginScreen', () => {
     expect(authApi.login).not.toHaveBeenCalled();
   });
 
-  it('always sends username, never voterId', async () => {
+  it('always sends loginId', async () => {
     (authApi.login as jest.Mock).mockResolvedValueOnce({
       accessToken: fakeJwt({ sub: 'u2', role: 'SUPER_ADMIN', exp: Math.floor(Date.now() / 1000) + 600 }),
       refreshToken: 'r2',
@@ -66,7 +66,7 @@ describe('AdminLoginScreen', () => {
 
     await waitFor(() => expect(authApi.login).toHaveBeenCalledTimes(1));
     expect(authApi.login).toHaveBeenCalledWith({
-      username: 'superadmin',
+      loginId: 'superadmin',
       password: 'pw',
       deviceId: 'mobile-test-device',
     });

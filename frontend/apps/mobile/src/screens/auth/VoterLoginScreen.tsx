@@ -383,13 +383,15 @@ export function VoterLoginScreen({ navigation }: Props) {
     try {
       const deviceId = await secureStorage.getOrCreateDeviceId();
 
-      // Voter tab sends `voterId`; staff tab sends `username`. Never both.
-      // `forceLogout` is only present when actually forcing, so the happy-path
-      // payload stays minimal.
-      const payload =
-        tab === 'voter'
-          ? { voterId: loginId.trim(), password, deviceId, ...(forceLogout ? { forceLogout } : {}) }
-          : { username: loginId.trim(), password, deviceId, ...(forceLogout ? { forceLogout } : {}) };
+      // auth-service reads a single identifier field: `loginId` (AIN, voter ID,
+      // email or staff username). `forceLogout` is only present when actually
+      // forcing, so the happy-path payload stays minimal.
+      const payload = {
+        loginId: loginId.trim(),
+        password,
+        deviceId,
+        ...(forceLogout ? { forceLogout } : {}),
+      };
 
       const res = await authApi.login(payload);
 

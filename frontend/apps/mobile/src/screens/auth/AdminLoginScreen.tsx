@@ -47,9 +47,9 @@ export function AdminLoginScreen({ navigation }: Props) {
     try {
       const deviceId = await secureStorage.getOrCreateDeviceId();
 
-      // Admin/Super-Admin login sends `username` — never `voterId` or `loginId`.
+      // auth-service reads a single identifier field: `loginId` (admin username).
       const payload = {
-        username: username.trim(),
+        loginId: username.trim(),
         password,
         deviceId,
       };
@@ -86,7 +86,10 @@ export function AdminLoginScreen({ navigation }: Props) {
       dispatch(sessionStarted(user));
     } catch (err) {
       const n = normalizeApiError(err);
-      if (n.fieldErrors) setFieldErrors(n.fieldErrors);
+      if (n.fieldErrors) {
+        const { loginId, ...rest } = n.fieldErrors;
+        setFieldErrors(loginId ? { ...rest, username: loginId } : rest);
+      }
       setFormError(n.message);
     } finally {
       setSubmitting(false);
