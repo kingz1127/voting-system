@@ -41,7 +41,11 @@ public class VoteCastEventConsumer {
 
     @KafkaListener(
             topics = KafkaTopics.VOTE_CAST,
-            groupId = "tally-service"
+            groupId = "tally-service",
+            properties = {
+                    "spring.json.use.type.headers=false",
+                    "spring.json.value.default.type=com.votingapp.common.events.VoteCastEvent"
+            }
     )
     public void onVoteCast(VoteCastEvent event, Acknowledgment ack) {
         try {
