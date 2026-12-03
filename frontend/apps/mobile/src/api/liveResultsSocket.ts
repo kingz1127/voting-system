@@ -18,6 +18,8 @@ interface RawLiveSocketPayload {
   electionCycleId?: unknown;
   officeId?: unknown;
   candidates?: Array<{ candidateId?: unknown; count?: unknown }>;
+  chainHash?: unknown;
+  currentHash?: unknown;
   updatedAt?: unknown;
   resultsVisible?: unknown;
   message?: unknown;
@@ -46,6 +48,13 @@ function parseSocketPayload(raw: RawLiveSocketPayload): LiveResultsSocketUpdate 
     };
   }
 
+  const currentHash =
+    typeof raw.currentHash === 'string'
+      ? raw.currentHash
+      : typeof raw.chainHash === 'string'
+      ? raw.chainHash
+      : '';
+
   if (Array.isArray(raw.candidates)) {
     const entries: LiveResultsMessage[] = [];
     for (const c of raw.candidates) {
@@ -55,6 +64,7 @@ function parseSocketPayload(raw: RawLiveSocketPayload): LiveResultsSocketUpdate 
           officeId: raw.officeId,
           candidateId: c.candidateId,
           newCount: c.count,
+          currentHash,
           updatedAt: raw.updatedAt,
         });
       }
@@ -71,6 +81,7 @@ function parseSocketPayload(raw: RawLiveSocketPayload): LiveResultsSocketUpdate 
           officeId: raw.officeId,
           candidateId: raw.candidateId,
           newCount: raw.newCount,
+          currentHash,
           updatedAt: raw.updatedAt,
         },
       ],
@@ -93,9 +104,8 @@ export function connectLiveResults(
   let closed = false;
 
   const client = new Client({
-    // SockJS expects an http(s) URL; convert ws:// -> http:// and wss:// -> https://.
     webSocketFactory: () => new SockJS(config.wsBaseUrl.replace(/^ws/, 'http') + '/ws'),
-    reconnectDelay: 0, // Managed manually for jittered exponential backoff.
+    reconnectDelay: 0,
     heartbeatIncoming: 10_000,
     heartbeatOutgoing: 10_000,
     debug: () => {},
