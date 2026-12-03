@@ -7,6 +7,7 @@ export interface LiveResultsSnapshotPayload {
   officeId: string;
   candidates?: Array<{ candidateId: string; count: number }>;
   chainHash?: string;
+  currentHash?: string;
   updatedAt: string;
   resultsVisible?: boolean;
   message?: string;
@@ -34,6 +35,8 @@ export function normalizeLivePayload(
     };
   }
 
+  const currentHash = raw.currentHash ?? raw.chainHash ?? '';
+
   if (Array.isArray(raw.candidates)) {
     return {
       resultsVisible: true,
@@ -43,6 +46,7 @@ export function normalizeLivePayload(
         officeId: raw.officeId,
         candidateId: c.candidateId,
         newCount: c.count,
+        currentHash,
         updatedAt: raw.updatedAt,
       })),
     };
@@ -58,6 +62,7 @@ export function normalizeLivePayload(
           officeId: raw.officeId,
           candidateId: raw.candidateId,
           newCount: raw.newCount,
+          currentHash,
           updatedAt: raw.updatedAt,
         },
       ],
@@ -80,7 +85,6 @@ export const liveResultsApi = {
       return data ? normalizeLivePayload(data) : null;
     } catch (err) {
       if (isAxiosError(err) && (err.response?.status === 404 || err.response?.status === 410)) {
-        // 404 = no snapshot yet / retention window ended; 410 = force-closed (wiped)
         return null;
       }
       throw err;
