@@ -40,6 +40,7 @@ public class IdentityServiceClientImpl implements IdentityServiceClient {
                             .queryParam("appIdentityNumber", appIdentityNumber)
                             .build())
                     .header("X-Service-Token", properties.serviceToken())
+                    .retrieve()
                     // 404 = unknown identity number: not an error, just "no account".
                     .onStatus(status -> status.value() == 404, rsp -> reactor.core.publisher.Mono.empty())
                     .onStatus(HttpStatusCode::isError, rsp ->

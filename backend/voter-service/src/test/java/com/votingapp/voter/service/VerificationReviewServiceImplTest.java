@@ -7,6 +7,7 @@ import com.votingapp.voter.config.IdentityServiceProperties;
 import com.votingapp.voter.entity.VoterProfile;
 import com.votingapp.voter.enums.VerificationStatus;
 import com.votingapp.voter.repository.VoterProfileRepository;
+import com.votingapp.voter.selfie.SelfieStorageService;
 import com.votingapp.voter.service.impl.VerificationReviewServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,7 @@ class VerificationReviewServiceImplTest {
 
     private VoterProfileRepository repository;
     private KafkaTemplate<String, Object> kafkaTemplate;
+    private SelfieStorageService selfieStorageService;
     private VerificationReviewServiceImpl service;
 
     @BeforeEach
@@ -52,6 +54,7 @@ class VerificationReviewServiceImplTest {
     void setUp() {
         repository = Mockito.mock(VoterProfileRepository.class);
         kafkaTemplate = Mockito.mock(KafkaTemplate.class);
+        selfieStorageService = Mockito.mock(SelfieStorageService.class);
 
         when(kafkaTemplate.send(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.completedFuture(null));
@@ -63,7 +66,8 @@ class VerificationReviewServiceImplTest {
         IdentityServiceProperties identityProps =
                 new IdentityServiceProperties("http://identity.test", Duration.ofSeconds(5), "test-token");
 
-        service = new VerificationReviewServiceImpl(repository, kafkaTemplate, CLOCK, noNetwork, identityProps);
+        service = new VerificationReviewServiceImpl(
+                repository, kafkaTemplate, CLOCK, noNetwork, identityProps, selfieStorageService);
     }
 
     @Test
