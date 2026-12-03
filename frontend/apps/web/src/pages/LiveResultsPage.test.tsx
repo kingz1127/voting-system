@@ -58,15 +58,40 @@ describe('LiveResultsPage', () => {
       { id: 'o1', type: 'GOVERNOR', jurisdictionLevel: 'STATE', jurisdictionValue: 'LAGOS', electionCycleId: 'c1' },
     ]);
     vi.mocked(liveResultsApi.snapshot).mockResolvedValueOnce({
-      electionCycleId: 'c1',
-      officeId: 'o1',
-      candidateId: 'k1',
-      newCount: 1234,
-      currentHash: 'h',
+      resultsVisible: true,
       updatedAt: '2026-10-25T14:32:00Z',
+      entries: [
+        {
+          electionCycleId: 'c1',
+          officeId: 'o1',
+          candidateId: 'k1',
+          newCount: 1234,
+          currentHash: 'h',
+          updatedAt: '2026-10-25T14:32:00Z',
+        },
+      ],
     });
     renderPage();
     expect(await screen.findByText(/1,234\s*votes/i)).toBeInTheDocument();
+  });
+
+  it('renders hidden-until-close notice when resultsVisible is false', async () => {
+    vi.mocked(electionApi.listCycles).mockResolvedValueOnce([
+      { id: 'c1', year: 2027, startDateTime: '', endDateTime: '', status: 'ACTIVE' },
+    ]);
+    vi.mocked(electionApi.listOffices).mockResolvedValueOnce([
+      { id: 'o1', type: 'GOVERNOR', jurisdictionLevel: 'STATE', jurisdictionValue: 'LAGOS', electionCycleId: 'c1' },
+    ]);
+    vi.mocked(liveResultsApi.snapshot).mockResolvedValueOnce({
+      resultsVisible: false,
+      message: 'Results will be published when the election closes',
+      updatedAt: '2026-10-25T14:32:00Z',
+      entries: [],
+    });
+    renderPage();
+    expect(
+      await screen.findByText(/results will be published when the election closes/i),
+    ).toBeInTheDocument();
   });
 
   it('renders the public disclaimer', async () => {
