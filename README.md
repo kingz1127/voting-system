@@ -830,7 +830,3 @@ These are wired through `render.yaml` (environment group `votingapp-supabase`) a
 
 This is a personal project. There is no external contribution process.
 
-
-## License
-
-Not yet decided. Until a license file is added, all rights are reserved.
