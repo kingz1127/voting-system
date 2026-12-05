@@ -61,7 +61,8 @@ public class VoteController {
                 request.electionCycleId(),
                 request.officeId(),
                 request.candidateId(),
-                request.clientIdempotencyKey()
+                request.clientIdempotencyKey(),
+                request.facialMatchToken()
         );
         return new VoteCastResponse(
                 result.ballotToken(),

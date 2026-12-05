@@ -2,6 +2,8 @@ package com.votingapp.voter.service;
 
 import com.votingapp.common.enums.NigerianState;
 import com.votingapp.voter.entity.VoterProfile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -23,5 +25,9 @@ public interface VoterProfileService {
 
     List<VoterProfile> listApprovedByState(NigerianState state);
 
+    Page<VoterProfile> listApprovedByState(NigerianState state, Pageable pageable);
+
     List<VoterProfile> listApprovedByStateAndLga(NigerianState state, String lga);
+
+    Page<VoterProfile> listApprovedByStateAndLga(NigerianState state, String lga, Pageable pageable);
 }

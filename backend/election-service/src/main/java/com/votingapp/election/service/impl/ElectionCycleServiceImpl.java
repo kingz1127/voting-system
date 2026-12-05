@@ -23,6 +23,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 @Service
 public class ElectionCycleServiceImpl implements ElectionCycleService {
 
@@ -62,6 +65,15 @@ public class ElectionCycleServiceImpl implements ElectionCycleService {
     public ElectionCycle findById(UUID id) {
         return repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Election cycle not found"));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ElectionCycle> list(ElectionStatus status, Pageable pageable) {
+        if (status == null) {
+            return repository.findAll(pageable);
+        }
+        return repository.findByStatus(status, pageable);
     }
 
     @Override

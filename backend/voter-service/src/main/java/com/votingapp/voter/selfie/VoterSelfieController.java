@@ -96,7 +96,10 @@ public class VoterSelfieController {
     private void requireOwnerOrReviewer(VoterProfile voter) {
         AuthenticationPrincipal caller = RequestContext.currentPrincipal();
         if (caller == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        boolean reviewer = caller.role() == UserRole.ADMIN || caller.role() == UserRole.SUPER_ADMIN;
+        // SUPPORT owns the voter review queue and needs to view selfies to verify identity.
+        boolean reviewer = caller.role() == UserRole.ADMIN
+                || caller.role() == UserRole.SUPER_ADMIN
+                || caller.role() == UserRole.SUPPORT;
         boolean owner = voter.getUserId() != null && voter.getUserId().equals(caller.userId());
         if (!reviewer && !owner) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     }

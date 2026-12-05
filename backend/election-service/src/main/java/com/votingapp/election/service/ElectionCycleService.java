@@ -2,6 +2,8 @@ package com.votingapp.election.service;
 
 import com.votingapp.election.entity.ElectionCycle;
 import com.votingapp.election.enums.ElectionStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.Instant;
 import java.util.List;
@@ -20,9 +22,16 @@ public interface ElectionCycleService {
     ElectionCycle findById(UUID id);
 
     /**
-     * List cycles filtered by status (null for all).
+     * Paginated list of cycles filtered by status (null for all).
      */
-    List<ElectionCycle> list(ElectionStatus status);
+    Page<ElectionCycle> list(ElectionStatus status, Pageable pageable);
+
+    /**
+     * List cycles filtered by status (null for all) — kept for backward compatibility.
+     */
+    default List<ElectionCycle> list(ElectionStatus status) {
+        return list(status, Pageable.unpaged()).getContent();
+    }
 
     /**
      * Force-close by Super Admin. Requires a reason. Records closer, reason,

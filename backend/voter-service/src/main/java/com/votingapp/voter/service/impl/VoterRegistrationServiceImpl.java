@@ -63,6 +63,14 @@ public class VoterRegistrationServiceImpl implements VoterRegistrationService {
         if (registeredWard == null || registeredWard.isBlank()) throw new IllegalArgumentException("registeredWard is required");
         if (selfieRef == null || selfieRef.isBlank()) throw new IllegalArgumentException("selfieRef is required");
 
+        // 1b. Revoked-account guard — a revoked account can never register or vote.
+        if (identityServiceClient.isAccountRevoked(userId)) {
+            throw new IllegalStateException(
+                "This account has been revoked and cannot register as a voter. " +
+                "If you believe this is an error, please contact support or the Super Admin."
+            );
+        }
+
         // 2. Strict unique constraints (User ID & AIN)
         if (repository.existsByUserId(userId)) {
             throw new IllegalStateException("A voter profile already exists for this user account.");

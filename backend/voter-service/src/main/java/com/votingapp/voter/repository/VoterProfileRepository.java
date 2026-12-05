@@ -27,13 +27,24 @@ public interface VoterProfileRepository extends JpaRepository<VoterProfile, UUID
     Page<VoterProfile> findByVerificationStatusOrderByCreatedAtAsc(
             VerificationStatus status, Pageable pageable);
 
+    /** Paginated list of profiles by verification status. */
+    Page<VoterProfile> findByVerificationStatus(VerificationStatus status, Pageable pageable);
+
     /** Approved voters in a state, ordered by name. */
     List<VoterProfile> findByRegisteredStateAndVerificationStatusOrderByFullNameAsc(
             NigerianState state, VerificationStatus status);
 
+    /** Approved voters in a state, paginated. */
+    Page<VoterProfile> findByRegisteredStateAndVerificationStatusOrderByFullNameAsc(
+            NigerianState state, VerificationStatus status, Pageable pageable);
+
     /** Approved voters in a specific LGA, ordered by name. */
     List<VoterProfile> findByRegisteredStateAndRegisteredLgaAndVerificationStatusOrderByFullNameAsc(
             NigerianState state, String lga, VerificationStatus status);
+
+    /** Approved voters in a specific LGA, paginated. */
+    Page<VoterProfile> findByRegisteredStateAndRegisteredLgaAndVerificationStatusOrderByFullNameAsc(
+            NigerianState state, String lga, VerificationStatus status, Pageable pageable);
 
     // ── Anti-Fraud Quality Control Queries ──
     @Query("""

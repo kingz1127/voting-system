@@ -18,18 +18,20 @@ export interface VoterProfile {
 
 /**
  * Row shape in GET /voters/pending-review (api-reference.md, Batch 11.3).
- * Backend does NOT include email, selfie, or full name in this list —
- * only the queue-level summary. The detail view uses the same row.
+ * Includes a `hasSelfie` flag so the support reviewer can load the voter's
+ * selfie for face-matching during manual verification.
  *
- * NOTE: the api-reference has no GET /voters/{id} endpoint. If the
- * reviewer needs more fields than this row provides (e.g. selfie for
- * manual comparison), that is a backend gap to raise.
+ * SUPPORT role owns this queue. ADMIN / SUPER_ADMIN are intentionally
+ * excluded from the support review page.
  */
 export interface PendingReviewItem {
   id: string;
   appIdentityNumber: string;
+  fullName?: string;
   registeredState: string;
+  registeredLga?: string;
   verificationStatus: 'PENDING_VERIFICATION';
+  hasSelfie: boolean;
   submittedAt: string; // ISO 8601
 }
 

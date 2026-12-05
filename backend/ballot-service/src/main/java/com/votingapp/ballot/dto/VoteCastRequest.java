@@ -16,10 +16,16 @@ import java.util.UUID;
  * with the same error as if it were the first — either "already voted"
  * or the same successful response. This is a hardening measure; the
  * database unique constraint provides the actual one-vote guarantee.
+ *
+ * `facialMatchToken` is REQUIRED when facial verification is enabled. It
+ * is a short-lived, single-use token issued by the facial verification
+ * service after the voter's live face has been cross-checked against the
+ * selfie on file. Without a valid token, the vote is rejected.
  */
 public record VoteCastRequest(
         @NotNull UUID electionCycleId,
         @NotNull UUID officeId,
         @NotNull UUID candidateId,
-        UUID clientIdempotencyKey
+        UUID clientIdempotencyKey,
+        String facialMatchToken
 ) {}

@@ -30,6 +30,9 @@ public interface IdentityServiceClient {
     /** Login account id for an App Identity Number, or empty if the number is unknown. */
     Optional<UUID> findUserIdByAppIdentityNumber(String appIdentityNumber);
 
+    /** True if the account has been revoked and must never be allowed to register or vote. */
+    boolean isAccountRevoked(UUID userId);
+
     record VerificationResult(
             Decision decision,
             boolean nameMatch,

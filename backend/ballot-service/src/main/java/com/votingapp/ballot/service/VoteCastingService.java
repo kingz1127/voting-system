@@ -33,7 +33,8 @@ public interface VoteCastingService {
                             UUID electionCycleId,
                             UUID officeId,
                             UUID candidateId,
-                            UUID clientIdempotencyKey); // nullable
+                            UUID clientIdempotencyKey, // nullable
+                            String facialMatchToken);   // required — facial cross-check token
 
     record VoteCastResult(
             UUID ballotToken,

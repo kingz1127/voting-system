@@ -2,6 +2,8 @@ package com.votingapp.election.repository;
 
 import com.votingapp.election.entity.ElectionCycle;
 import com.votingapp.election.enums.ElectionStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +16,8 @@ import java.util.UUID;
 public interface ElectionCycleRepository extends JpaRepository<ElectionCycle, UUID> {
 
     List<ElectionCycle> findByStatus(ElectionStatus status);
+
+    Page<ElectionCycle> findByStatus(ElectionStatus status, Pageable pageable);
 
     /**
      * Atomic bulk activate: transitions SCHEDULED cycles whose start has

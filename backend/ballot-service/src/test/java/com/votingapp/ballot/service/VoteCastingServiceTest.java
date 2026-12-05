@@ -9,6 +9,8 @@ import com.votingapp.ballot.entity.VoterBallotStatus;
 import com.votingapp.ballot.repository.VoteOutboxRepository;
 import com.votingapp.ballot.repository.VoteRepository;
 import com.votingapp.ballot.repository.VoterBallotStatusRepository;
+import com.votingapp.ballot.service.EligibilityCheckService;
+import com.votingapp.ballot.service.FacialVerificationService;
 import com.votingapp.ballot.service.impl.EligibilityCheckServiceImpl;
 import com.votingapp.ballot.service.impl.VoteCastingServiceImpl;
 import com.votingapp.common.enums.JurisdictionLevel;
@@ -42,6 +44,7 @@ class VoteCastingServiceTest {
 
     private VoterServiceClient voterClient;
     private ElectionServiceClient electionClient;
+    private FacialVerificationService facialVerification;
     private VoteEncryptionService encryption;
     private VoteRepository voteRepo;
     private VoterBallotStatusRepository statusRepo;
@@ -57,6 +60,7 @@ class VoteCastingServiceTest {
     void setUp() {
         voterClient = Mockito.mock(VoterServiceClient.class);
         electionClient = Mockito.mock(ElectionServiceClient.class);
+        facialVerification = Mockito.mock(FacialVerificationService.class);
         encryption = Mockito.mock(VoteEncryptionService.class);
         voteRepo = Mockito.mock(VoteRepository.class);
         statusRepo = Mockito.mock(VoterBallotStatusRepository.class);
@@ -64,9 +68,12 @@ class VoteCastingServiceTest {
 
         service = new VoteCastingServiceImpl(
                 voterClient, electionClient, new EligibilityCheckServiceImpl(),
-                encryption, voteRepo, statusRepo, outboxRepo,
+                facialVerification, encryption, voteRepo, statusRepo, outboxRepo,
                 new ObjectMapper().registerModule(new JavaTimeModule()),
                 new SecureRandom(), CLOCK);
+
+        // Facial verification passes by default in tests.
+        Mockito.doNothing().when(facialVerification).verify(Mockito.anyString(), Mockito.any());
     }
 
     private VoterServiceClient.VoterProfileSnapshot approvedVoter() {
@@ -132,7 +139,7 @@ class VoteCastingServiceTest {
                 .thenReturn(Optional.of(Mockito.mock(VoterBallotStatus.class)));
 
         assertThrows(VoteCastingService.AlreadyVotedException.class,
-                () -> service.castVote(voterId, cycleId, officeId, candidateId, null));
+                () -> service.castVote(voterId, cycleId, officeId, candidateId, null, null));
     }
 
     private void candidateIsOnBallot() {
@@ -152,7 +159,7 @@ class VoteCastingServiceTest {
                 new ElectionServiceClient.CandidateSnapshot(UUID.randomUUID(), "Other", null, "APPROVED")));
 
         assertThrows(IllegalArgumentException.class,
-                () -> service.castVote(voterId, cycleId, officeId, candidateId, null));
+                () -> service.castVote(voterId, cycleId, officeId, candidateId, null, null));
 
         verify(voteRepo, never()).save(any(Vote.class));
         verify(statusRepo, never()).saveAndFlush(any(VoterBallotStatus.class));
@@ -172,7 +179,7 @@ class VoteCastingServiceTest {
                 .thenAnswer(inv -> inv.getArgument(0));
         when(outboxRepo.save(any(VoteOutbox.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var result = service.castVote(voterId, cycleId, officeId, candidateId, null);
+        var result = service.castVote(voterId, cycleId, officeId, candidateId, null, null);
 
         assertNotNull(result.ballotToken());
         assertNotNull(result.castAt());
@@ -190,7 +197,7 @@ class VoteCastingServiceTest {
                 .thenReturn(Optional.of(Mockito.mock(VoterBallotStatus.class)));
 
         assertThrows(VoteCastingService.AlreadyVotedException.class,
-                () -> service.castVote(voterId, cycleId, officeId, candidateId, null));
+                () -> service.castVote(voterId, cycleId, officeId, candidateId, null, null));
 
         verify(voteRepo, never()).save(any(Vote.class));
         verify(statusRepo, never()).saveAndFlush(any(VoterBallotStatus.class));

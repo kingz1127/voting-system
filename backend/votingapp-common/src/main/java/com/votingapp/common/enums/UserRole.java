@@ -11,5 +11,6 @@ package com.votingapp.common.enums;
 public enum UserRole {
     SUPER_ADMIN,
     ADMIN,
+    SUPPORT,
     VOTER
 }

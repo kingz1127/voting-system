@@ -66,6 +66,20 @@ public class VerificationReviewServiceImpl implements VerificationReviewService 
         VoterProfile profile = load(profileId);
         Instant now = Instant.now(clock);
 
+        // ── Anti-manipulation guard ──
+        // An admin MUST NOT approve a voter that has been flagged as a duplicate
+        // or manipulation suspect (e.g. same name across states, suspicious selfie,
+        // or identity-tampering indicators). Such profiles must be rejected or
+        // escalated, never approved.
+        if (profile.isDuplicateSuspect()) {
+            throw new IllegalStateException(
+                "Cannot approve voter profile " + profileId + ": it is flagged as a " +
+                "duplicate/manipulation suspect (riskScore=" + profile.getDuplicateRiskScore() +
+                "). Reason: " + (profile.getDuplicateReason() != null ? profile.getDuplicateReason() : "unspecified") +
+                ". Reject or escalate this application instead."
+            );
+        }
+
         String voterId = generateVoterId(LocalDate.now(clock).getYear());
         profile.approve(adminId, voterId, now);
         VoterProfile saved = repository.saveAndFlush(profile);

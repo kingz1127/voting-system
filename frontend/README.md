@@ -66,11 +66,11 @@ Public routes (no login):
 
 Authenticated routes (role-gated):
 - `/voter/ballot` — ballot (VOTER only)
-- `/voter/vote/:officeId` — vote confirmation (VOTER only)
+- `/voter/vote/:officeId` — vote confirmation (VOTER only) — requires live facial cross-check token
 - `/voter/receipt` — vote receipt (VOTER only)
 - `/admin` — admin dashboard (ADMIN only)
 - `/super-admin` — super admin dashboard (SUPER_ADMIN only)
-- `/support/pending` — verification queue (ADMIN or SUPER_ADMIN)
+- `/support/pending` — voter verification queue (SUPPORT only) — SUPPORT can approve/reject voters, view selfies, resend OTP
 
 ---
 

@@ -5,6 +5,8 @@ import com.votingapp.voter.entity.VoterProfile;
 import com.votingapp.voter.enums.VerificationStatus;
 import com.votingapp.voter.repository.VoterProfileRepository;
 import com.votingapp.voter.service.VoterProfileService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,6 +57,16 @@ public class VoterProfileServiceImpl implements VoterProfileService {
 
     @Override
     @Transactional(readOnly = true)
+    public Page<VoterProfile> listApprovedByState(NigerianState state, Pageable pageable) {
+        if (state == null) {
+            throw new IllegalArgumentException("state is required");
+        }
+        return repository.findByRegisteredStateAndVerificationStatusOrderByFullNameAsc(
+                state, VerificationStatus.APPROVED, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<VoterProfile> listApprovedByStateAndLga(NigerianState state, String lga) {
         if (state == null) {
             throw new IllegalArgumentException("state is required");
@@ -64,5 +76,18 @@ public class VoterProfileServiceImpl implements VoterProfileService {
         }
         return repository.findByRegisteredStateAndRegisteredLgaAndVerificationStatusOrderByFullNameAsc(
                 state, lga, VerificationStatus.APPROVED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<VoterProfile> listApprovedByStateAndLga(NigerianState state, String lga, Pageable pageable) {
+        if (state == null) {
+            throw new IllegalArgumentException("state is required");
+        }
+        if (lga == null || lga.isBlank()) {
+            throw new IllegalArgumentException("lga is required");
+        }
+        return repository.findByRegisteredStateAndRegisteredLgaAndVerificationStatusOrderByFullNameAsc(
+                state, lga, VerificationStatus.APPROVED, pageable);
     }
 }

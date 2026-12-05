@@ -24,12 +24,14 @@ import java.util.Map;
  * Endpoint rules:
  *   - Public: actuator, swagger
  *   - /voters/me: VOTER only (returns the caller's own profile)
- *   - /voters/pending-review, /voters/{id}/decision: ADMIN or SUPER_ADMIN
+ *   - /voters/pending-review, /voters/{id}/decision: SUPPORT only
+ *     (Support owns the voter review queue; ADMIN / SUPER_ADMIN are intentionally excluded.)
  *   - /voters/stats: any authenticated user (per decision D7=A)
+ *   - /voters, /voters/{id}: ADMIN or SUPER_ADMIN only
+ *     (Admin registry; SUPPORT is intentionally excluded.)
  *   - everything else: authenticated
  *
- * The Admin endpoints additionally check that the caller's role is at least
- * ADMIN. In future batches, they will also check per-ADMIN scope via a call
+ * In future batches, admin scope checks will be enforced per-ADMIN via a call
  * to auth-service. Per D7=A, that scope check is deferred to Batch 9.
  */
 @Configuration
@@ -63,18 +65,19 @@ public class SecurityConfig {
                         // Own profile — VOTER only
                         .requestMatchers(HttpMethod.GET, "/voters/me").hasRole("VOTER")
 
-                        // Admin verification endpoints
+                        // Support verification endpoints — SUPPORT owns the voter review queue.
+                        // ADMIN and SUPER_ADMIN are intentionally excluded from the support queue.
                         .requestMatchers(HttpMethod.GET, "/voters/pending-review")
-                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .hasRole("SUPPORT")
                         .requestMatchers(HttpMethod.POST, "/voters/*/decision")
-                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .hasRole("SUPPORT")
 
                         // Stats — any authenticated user
                         .requestMatchers(HttpMethod.GET, "/voters/stats").authenticated()
 
-                        // Registry and single-profile lookups expose personal data: admins only.
-                        // (Voters read their own profile via /voters/me; selfie routes check ownership themselves.)
-                        .requestMatchers(HttpMethod.GET, "/voters", "/voters/*")
+                        // Registry and single-profile lookups expose personal data: ADMIN / SUPER_ADMIN only.
+                        // SUPPORT is intentionally excluded from the admin registry.
+                        .requestMatchers(HttpMethod.GET, "/voters", "/voters/{id}")
                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
 
                         .anyRequest().authenticated()

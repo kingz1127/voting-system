@@ -49,16 +49,16 @@ public class VoterVerificationController {
     }
 
     @GetMapping("/pending-review")
-    @Operation(summary = "Paginated queue of pending applications (FIFO)")
-    @ApiResponse(responseCode = "200", description = "List of pending profiles")
-    public List<VoterProfileResponse> pendingReview(
+    @Operation(summary = "Paginated queue of pending applications (FIFO) for SUPPORT review")
+    @ApiResponse(responseCode = "200", description = "Paginated list of pending profiles")
+    public Page<VoterProfileResponse> pendingReview(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 0);
         Pageable pageable = PageRequest.of(safePage, safeSize);
         Page<VoterProfile> result = service.listPending(pageable);
-        return result.getContent().stream().map(this::toResponse).toList();
+        return result.map(this::toResponse);
     }
 
     @GetMapping("/{id}")
@@ -70,28 +70,33 @@ public class VoterVerificationController {
     }
 
     @GetMapping
-    @Operation(summary = "Query voter registry filtered by state, LGA, or status")
-    @ApiResponse(responseCode = "200", description = "Filtered voter list")
-    public List<VoterProfileResponse> listVoters(
+    @Operation(summary = "Paginated, filtered voter registry query by state, LGA, or status")
+    @ApiResponse(responseCode = "200", description = "Paginated filtered voter list")
+    public Page<VoterProfileResponse> listVoters(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) NigerianState state,
             @RequestParam(required = false) String lga,
             @RequestParam(required = false) VerificationStatus status) {
 
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        int safePage = Math.max(page, 0);
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+
         VerificationStatus targetStatus = status != null ? status : VerificationStatus.APPROVED;
-        List<VoterProfile> list;
+        Page<VoterProfile> result;
 
         if (state != null && lga != null && !lga.isBlank()) {
-            list = profileService.listApprovedByStateAndLga(state, lga.trim());
+            result = profileService.listApprovedByStateAndLga(state, lga.trim(), pageable);
         } else if (state != null) {
-            list = profileService.listApprovedByState(state);
+            result = profileService.listApprovedByState(state, pageable);
+        } else if (targetStatus != null) {
+            result = repository.findByVerificationStatus(targetStatus, pageable);
         } else {
-            list = repository.findAll();
+            result = repository.findAll(pageable);
         }
 
-        return list.stream()
-                .filter(p -> p.getVerificationStatus() == targetStatus)
-                .map(this::toResponse)
-                .toList();
+        return result.map(this::toResponse);
     }
 
     @PostMapping(path = "/{id}/decision", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -11,6 +11,7 @@ import com.votingapp.ballot.repository.VoteOutboxRepository;
 import com.votingapp.ballot.repository.VoteRepository;
 import com.votingapp.ballot.repository.VoterBallotStatusRepository;
 import com.votingapp.ballot.service.EligibilityCheckService;
+import com.votingapp.ballot.service.FacialVerificationService;
 import com.votingapp.ballot.service.VoteCastingService;
 import com.votingapp.ballot.service.VoteEncryptionService;
 import com.votingapp.common.events.VoteCastEvent;
@@ -34,6 +35,7 @@ public class VoteCastingServiceImpl implements VoteCastingService {
     private final VoterServiceClient voterClient;
     private final ElectionServiceClient electionClient;
     private final EligibilityCheckService eligibility;
+    private final FacialVerificationService facialVerification;
     private final VoteEncryptionService encryption;
     private final VoteRepository voteRepo;
     private final VoterBallotStatusRepository statusRepo;
@@ -45,6 +47,7 @@ public class VoteCastingServiceImpl implements VoteCastingService {
     public VoteCastingServiceImpl(VoterServiceClient voterClient,
                                   ElectionServiceClient electionClient,
                                   EligibilityCheckService eligibility,
+                                  FacialVerificationService facialVerification,
                                   VoteEncryptionService encryption,
                                   VoteRepository voteRepo,
                                   VoterBallotStatusRepository statusRepo,
@@ -55,6 +58,7 @@ public class VoteCastingServiceImpl implements VoteCastingService {
         this.voterClient = voterClient;
         this.electionClient = electionClient;
         this.eligibility = eligibility;
+        this.facialVerification = facialVerification;
         this.encryption = encryption;
         this.voteRepo = voteRepo;
         this.statusRepo = statusRepo;
@@ -67,12 +71,17 @@ public class VoteCastingServiceImpl implements VoteCastingService {
     @Override
     @Transactional
     public VoteCastResult castVote(UUID voterId, UUID electionCycleId, UUID officeId,
-                                   UUID candidateId, UUID clientIdempotencyKey) {
+                                   UUID candidateId, UUID clientIdempotencyKey,
+                                   String facialMatchToken) {
         // 1. Fetch voter
         VoterServiceClient.VoterProfileSnapshot voter = voterClient.getMyProfile(voterId);
         if (voter == null) {
             throw new IllegalArgumentException("No voter profile exists for this user");
         }
+
+        // 1b. Facial cross-check — the voter's live face must match the selfie on file.
+        // A valid, single-use facialMatchToken is required before any vote is accepted.
+        facialVerification.verify(facialMatchToken, voterId);
 
         // 2. Fetch office
         List<ElectionServiceClient.OfficeSnapshot> offices =

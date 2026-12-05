@@ -61,6 +61,40 @@ public class IdentityServiceClientImpl implements IdentityServiceClient {
     }
 
     @Override
+    public boolean isAccountRevoked(UUID userId) {
+        if (properties.serviceToken() == null || properties.serviceToken().isBlank()) {
+            // If we cannot reach auth-service, fail-closed: treat as revoked
+            // so a revoked account cannot slip through.
+            log.warn("identity-service token not configured — failing closed on revocation check for user={}", userId);
+            return true;
+        }
+        try {
+            Boolean revoked = webClient.get()
+                    .uri("/internal/accounts/{userId}/revoked", userId)
+                    .header("X-Service-Token", properties.serviceToken())
+                    .retrieve()
+                    // 404 = account not found: not revoked.
+                    .onStatus(status -> status.value() == 404, rsp -> reactor.core.publisher.Mono.empty())
+                    .onStatus(org.springframework.http.HttpStatusCode::isError, rsp ->
+                            rsp.bodyToMono(String.class)
+                                    .map(b -> new IdentityServiceUnavailableException(
+                                            "identity-service returned " + rsp.statusCode() + ": " + b, null)))
+                    .bodyToMono(Map.class)
+                    // Empty body (404 case) means not revoked.
+                    .map(response -> Boolean.TRUE.equals(response.get("revoked")))
+                    .defaultIfEmpty(false)
+                    .block(properties.timeout());
+            return Boolean.TRUE.equals(revoked);
+        } catch (IdentityServiceUnavailableException e) {
+            log.error("Revocation check failed for user={}: {}", userId, e.getMessage());
+            return true; // fail-closed
+        } catch (RuntimeException e) {
+            log.error("Revocation check failed for user={}: {}", userId, e.getMessage());
+            return true; // fail-closed
+        }
+    }
+
+    @Override
     public VerificationResult verify(String appIdentityNumber, String fullName, String selfieRef) {
         if (properties.serviceToken() == null || properties.serviceToken().isBlank()) {
             throw new IdentityServiceUnavailableException(

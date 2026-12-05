@@ -32,6 +32,7 @@ See [`docs/voting-integrity-limitations.md`](docs/voting-integrity-limitations.m
 | 10.5 | Kubernetes manifests | 🟡 Written, **not verified** — see [Kubernetes](#kubernetes) |
 | 11 | Final documentation | ✅ Documentation set written; runtime and implementation verification remain separate |
 | **12** | **PR 1–3b: production-readiness hardening** | ✅ Applied and verified as documented below |
+| **13** | **SUPPORT role, facial cross-check, pagination, revocation** | ✅ Applied |
 | 13 | GitHub Workflows CI (backend + frontend web + mobile) | ✅ `.github/workflows/{backend-ci,frontend-ci,deploy-pages}.yml` |
 | 14 | Web hosting — GitHub Pages (primary), Render free (fallback) | ✅ `deploy-pages.yml`, `vite.config.ts` base |
 | 15 | Supabase — backend database (`SUPABASE_DB_URL`/`USER`/`PASSWORD`) | ✅ Documented in `.env.example`, `render.yaml` |
@@ -45,6 +46,13 @@ All 14 containers ran healthy, and all 11 backend services answered `UP` on `/ac
 - **WebSocket CORS duplicate header fixed.** Removed `setAllowedOriginPatterns("*")` from the tally-service STOMP endpoint so the gateway's `globalcors` is the sole source of `Access-Control-Allow-Origin`. SockJS `/ws/info` no longer blocked by the browser.
 - **Stricter selfie validation.** Face photos now require: minimum 300×300 px, maximum 4000×4000 px, aspect ratio 0.75–1.33, and real image content (magic bytes verified). Client-side pre-validation gives immediate feedback; backend rejects invalid uploads with HTTP 400. `selfieRef` must match a valid storage path format.
 - **Voter ID card download & share (web + mobile).** Signed-in voters can generate a 2-page DEMO voter ID card PDF. Web: `/voter/profile` → "Create Card PDF" opens the browser print dialog (choose "Save as PDF") or "Share" copies the AIN to clipboard. Mobile: Voter Profile screen → "Download or Share Demo Card as PDF" opens the native share sheet (Save to Files / Downloads). Every card is marked "DEMO — NOT AN OFFICIAL DOCUMENT — NOT AFFILIATED WITH INEC." See `frontend/apps/web/README.md` and `frontend/apps/mobile/README.md`.
+- **SUPPORT role added.** New `SUPPORT` role alongside `SUPER_ADMIN`, `ADMIN`, and `VOTER`. SUPPORT owns the voter review queue (`/voters/pending-review`, `/voters/{id}/decision`) — SUPPORT can approve or reject voters and resend OTPs. ADMIN and SUPER_ADMIN are intentionally excluded from support pages. SUPPORT can view voter selfies during manual identity verification.
+- **Election force-close protection.** A Super Admin can no longer force-close an election that is already ACTIVE. Force-close is only permitted on SCHEDULED elections; an ACTIVE election must run to its scheduled end time.
+- **Anti-manipulation approval guard.** An admin/SUPPORT cannot approve a voter profile flagged as a duplicate or manipulation suspect (e.g. same name across states, suspicious selfie risk score). Such profiles must be rejected or escalated.
+- **Facial cross-check at vote time.** Before casting a ballot, the voter must complete a live facial cross-check against the selfie on file. A short-lived, single-use `facialMatchToken` is required on `POST /votes`; without it the vote is rejected.
+- **Pagination everywhere.** All list endpoints are now paginated: `GET /voters` (registry), `GET /voters/pending-review` (support queue), `GET /elections` (election cycles). Filtering by state, LGA, and verification status is supported. Default page size 20, max 100.
+- **Selfie quality requirements raised.** Minimum selfie resolution raised from 300×300 to 600×600 px. Backend brightness validation rejects under-exposed or over-exposed photos. Client-side capture must enforce: full face + both eyes visible, no glasses/masks/objects, clear well-lit background, no other people in frame.
+- **Revoked accounts fully blocked.** New `REVOKED` account status. Revoked accounts (voter, admin, support, candidate) cannot re-register or vote. Registration checks revocation status fail-closed. Revoked users are told to contact support or Super Admin.
 
 ### What PR 1–3b delivered
 

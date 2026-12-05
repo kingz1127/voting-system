@@ -144,6 +144,12 @@ public class ElectionCycle {
         if (this.status == ElectionStatus.CLOSED) {
             throw new IllegalStateException("Election is already CLOSED");
         }
+        if (this.status == ElectionStatus.ACTIVE) {
+            throw new IllegalStateException(
+                "Cannot force-close an ACTIVE election. An election that has already started " +
+                "must run to its scheduled end time. Force-close is only permitted on SCHEDULED elections."
+            );
+        }
         if (closerId == null) {
             throw new IllegalArgumentException("closerId is required");
         }

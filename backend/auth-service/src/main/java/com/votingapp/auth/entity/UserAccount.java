@@ -39,7 +39,8 @@ public class UserAccount {
         PENDING_VERIFICATION,
         ACTIVE,
         SUSPENDED,
-        LOCKED
+        LOCKED,
+        REVOKED
     }
 
     @Id
@@ -198,5 +199,26 @@ public class UserAccount {
     public void lockUntil(Instant until, Instant now) {
         this.lockedUntil = until;
         this.updatedAt = now;
+    }
+
+    /**
+     * Revoke this account completely. A revoked account can never log in,
+     * re-register, or be re-activated. Only a SUPER_ADMIN can revoke.
+     */
+    public void revoke(Instant now, String reason) {
+        if (this.status == AccountStatus.REVOKED) {
+            throw new IllegalStateException("Account is already revoked");
+        }
+        this.status = AccountStatus.REVOKED;
+        this.lockedUntil = null;
+        this.failedLoginAttempts = 0;
+        this.updatedAt = now;
+        logRevocation(reason);
+    }
+
+    private void logRevocation(String reason) {
+        java.util.logging.Logger.getLogger(UserAccount.class.getName())
+                .warning("ACCOUNT REVOKED: id=" + id + " loginId=" + loginId +
+                        " role=" + role + " reason=" + reason);
     }
 }
